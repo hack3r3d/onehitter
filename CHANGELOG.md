@@ -1,6 +1,7 @@
 # CHANGE LOG
 ## 3.2.0
 New
+[x] Added the mailer option: send through Resend, Postmark, SendGrid, SMTP or anything else instead of AWS SES. See docs/EMAIL.md
 [x] Added MySQL and MariaDB storage: pass a mysql2 or mariadb client, or set OTP_DB_DRIVER=mysql. See docs/DB.md
 
 ## 3.1.0

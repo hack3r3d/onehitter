@@ -1,7 +1,7 @@
 import type { MongoClient, InsertOneResult } from 'mongodb'
 import type { D1Client, DbClient, MysqlClient, OtpDoc, PgClient, ValidateStatus } from './db/shared.js'
 import { getAdapter, isDbClient } from './db/index.js'
-import sendEmail, { type MessageConfig, type MessageTemplate } from './sender.js'
+import sendEmail, { type Mailer, type MessageConfig, type MessageTemplate } from './sender.js'
 import otpGenerator from 'otp-generator'
 import { NoopRateLimiter, InMemoryRateLimiter, type OneHitterOptions, type RateLimiter } from './rate-limiter.js'
 import {
@@ -22,18 +22,24 @@ type EmailOption = { message?: MessageConfig | MessageTemplate }
 
 type EmailRuntimeOptions = { region?: string }
 
+type MailerOption = {
+  /** Delivers the emails instead of AWS SES: a function or a Nodemailer transport. */
+  mailer?: Mailer
+}
+
 // Methods accept (otp) or (client, otp)
 function splitArgs<T>(arg1: DbClient | T, arg2?: T): { client?: DbClient; otp: T } {
   const client = isDbClient(arg1) ? (arg1 as DbClient) : undefined
   return { client, otp: (client || arg2 ? arg2 : arg1) as T }
 }
 
-type OneHitterOpts = OneHitterOptions & EmailOption & { email?: EmailRuntimeOptions }
+type OneHitterOpts = OneHitterOptions & EmailOption & MailerOption & { email?: EmailRuntimeOptions }
 
 class OneHitter {
   private limiter: RateLimiter
   private message?: MessageConfig | MessageTemplate
   private email?: EmailRuntimeOptions
+  private mailer?: Mailer
   
   /**
    * @class OneHitter
@@ -71,6 +77,7 @@ class OneHitter {
     }
     this.message = options?.message
     this.email = options?.email
+    this.mailer = options?.mailer
   }
 
   /**
@@ -127,7 +134,7 @@ class OneHitter {
     if (!OTP_URL || String(OTP_URL).trim().length === 0) {
       throw new Error('Missing OTP_URL: set environment variable OTP_URL or provide it via config')
     }
-    await sendEmail(to, otp, OTP_URL, OTP_EXPIRY, this.message, this.email)
+    await sendEmail(to, otp, OTP_URL, OTP_EXPIRY, this.message, { ...this.email, mailer: this.mailer })
   }
 
   /**

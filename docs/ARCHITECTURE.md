@@ -5,7 +5,7 @@ High-level components:
 - OneHitter (src/onehitter.ts)
   - make(): builds an OTP string using `otp-generator` and env flags
   - create(): persists a record via the selected DB adapter
-  - send(): composes and sends an email via Nodemailer + AWS SES
+  - send(): composes an email and sends it through the configured mailer (AWS SES by default)
   - validate()/validateStatus(): enforces single-use and returns status
   - Rate limiter integration: calls `beforeValidate`/`onSuccess`/`onFailure`
 
@@ -25,7 +25,7 @@ High-level components:
 
 - Email sender (src/sender.ts)
   - Builds message from env or user overrides (text or HTML)
-  - Uses AWS SES v3 transport via Nodemailer
+  - Sends through the `mailer` option (a function or Nodemailer transport), or AWS SES via Nodemailer by default
 
 - Security and hashing (src/db/shared.ts)
   - Stores `otpHash` (HMAC with a server-side pepper); plaintext OTP is never persisted

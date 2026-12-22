@@ -2,9 +2,33 @@ import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2'
 import nodemailer, { type Transporter } from 'nodemailer'
 import { OTP_MESSAGE_FROM, OTP_MESSAGE_SUBJECT, OTP_SES_REGION, OTP_EXPIRY } from './config.js'
 
+export interface MailMessage {
+  from: string
+  to: string
+  subject: string
+  text: string
+  html?: string
+}
+
+/** Delivers one message. Throw or reject to report a failure. */
+export type MailerFunction = (message: MailMessage) => unknown
+
+/**
+ * Anything with Nodemailer's `sendMail`. Declared structurally so that a
+ * transport from another Nodemailer version is accepted too.
+ */
+export interface MailTransport {
+  sendMail(message: any): Promise<unknown>
+}
+
+export type Mailer = MailerFunction | MailTransport
+
 export interface SendOptions {
   region?: string
-  transporter?: Transporter
+  /** Delivers the message instead of AWS SES. */
+  mailer?: Mailer
+  /** Older name for `mailer`. */
+  transporter?: MailTransport
 }
 
 export interface MessageContext {
@@ -131,18 +155,18 @@ function workerCredentials() {
  *
  * This function handles the entire email dispatch process, including:
  * 1. **Argument Validation:** Ensures the recipient (`to`) and sender (`from`) addresses are provided.
- * 2. **AWS SES Setup:** Configures a Nodemailer transporter using AWS SES. It prioritizes a user-provided
- * transporter or region, falling back to global constants (`OTP_SES_REGION`) or a default region (`us-east-1`).
+ * 2. **Mailer:** Uses the provided `mailer` (or `transporter`). Without one, it configures a Nodemailer
+ * transporter for AWS SES in the given region, falling back to global constants (`OTP_SES_REGION`) or a default region (`us-east-1`).
  * 3. **Message Resolution:** Calls an external utility (`resolveMessage`) to format the email content
  * (subject, text, HTML body) using the OTP, URL, expiry, and any custom message templates.
- * 4. **Email Dispatch:** Uses the configured transporter to send the final email.
+ * 4. **Email Dispatch:** Uses the mailer to send the final email.
  *
  * @param {string} to - The recipient's email address.
  * @param {string} otp - The generated OTP code.
  * @param {string} url - The base URL, often used within the email template (e.g., for linking back to the app).
  * @param {number | string} [expiry] - The OTP expiration time, used in message resolution (e.g., "Expires in 5 minutes").
  * @param {MessageConfig | MessageTemplate} [message] - Custom configuration or templates for the email content.
- * @param {SendOptions} [opts] - Optional parameters, including an existing Nodemailer `transporter` or a specific `region`.
+ * @param {SendOptions} [opts] - Optional parameters, including a `mailer` or a specific SES `region`.
  * @returns {Promise<void>} A Promise that resolves when the email is sent by the transporter.
  * @throws {Error} If the recipient (`to`) or the sender (`from`) address is missing.
  */
@@ -167,7 +191,7 @@ async function send(
 
   const region = opts?.region ?? OTP_SES_REGION ?? 'us-east-1'
 
-  const transporter = opts?.transporter ?? createSesTransport(region)
+  const mailer: Mailer = opts?.mailer ?? opts?.transporter ?? createSesTransport(region)
 
   const { subject, text, html, from } = await resolveMessage(to, otp, url, expiry, message)
 
@@ -175,13 +199,15 @@ async function send(
     throw new Error('Missing sender address: set OTP_MESSAGE_FROM or provide message.from')
   }
 
-  await transporter.sendMail({
+  const mail: MailMessage = {
     from,
     to,
     subject,
     ...(html ? { html } : {}),
-    ...(text ? { text } : {}),
-  })
+    text,
+  }
+  if (typeof mailer === 'function') await mailer(mail)
+  else await mailer.sendMail(mail)
 }
 
 export function createSesV2Transport(region: string): Transporter {
