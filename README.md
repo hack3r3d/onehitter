@@ -101,6 +101,17 @@ await one.create(pool, { contact, otp, createdAt: new Date() })
 const ok = await one.validate(pool, { contact, otp })
 ```
 
+### SQLite with better-sqlite3
+```js
+const Database = require('better-sqlite3')
+const { ensureBetterSqlite3Schema } = require('onehitter/db/better-sqlite3')
+
+const db = new Database('./app.db')
+ensureBetterSqlite3Schema(db) // creates the table if needed
+await one.create(db, { contact, otp, createdAt: new Date() })
+const ok = await one.validate(db, { contact, otp })
+```
+
 ### Cloudflare D1
 Needs the `nodejs_compat` flag. Create the table first, see [DB.md](docs/DB.md#cloudflare-d1).
 ```js
@@ -117,7 +128,7 @@ export default {
 }
 ```
 
-PostgreSQL is shown in the quick start. Table definitions, connecting from env and SQLite are covered in [DB.md](docs/DB.md).
+PostgreSQL is shown in the quick start. Table definitions, connecting from env and the `sqlite3` driver are covered in [DB.md](docs/DB.md).
 
 ## Choose your mailer
 
