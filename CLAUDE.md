@@ -26,6 +26,8 @@ npm run test               # Default tests (excludes email send tests)
 npm run test:unit          # Unit tests only (no external services)
 npm run test:integration   # Integration tests (needs MongoDB)
 npm run test:integration:tc # Integration via Testcontainers (auto-starts MongoDB)
+npm run test:postgres:tc   # Postgres integration tests via Testcontainers
+npm run test:d1            # D1 tests in the local Workers runtime (Node 22.19+)
 npm run test:coverage      # Full coverage with thresholds
 npm run test:send          # Email send tests (requires AWS SES credentials)
 
@@ -53,23 +55,30 @@ src/
 ├── rate-limiter.ts        # RateLimiter interface + InMemoryRateLimiter
 ├── config.ts              # Env var parsing (deferred, no import-time throws)
 └── db/
-    ├── index.ts           # Adapter selection (mongodb/sqlite)
+    ├── index.ts           # Adapter selection (mongodb/postgres/d1/sqlite)
     ├── shared.ts          # computeOtpHash, computeContactId (HMAC-SHA256)
     ├── mongo-adapter.ts   # MongoDB adapter
     ├── mongo-functions.ts # otpCreate, otpValidateWithStatus (atomic ops)
+    ├── postgres.ts        # Public Postgres helpers (schema, purge)
+    ├── postgres-adapter.ts # Postgres adapter
+    ├── postgres-functions.ts # Postgres create/validate, lazy pg pool
+    ├── d1.ts              # Public D1 helpers (schema, purge)
+    ├── d1-adapter.ts      # Cloudflare D1 adapter (binding must be passed)
+    ├── d1-functions.ts    # D1 create/validate
+    ├── sqlite-schema.ts   # DDL shared by SQLite and D1
     ├── sqlite-adapter.ts  # SQLite adapter (lazy-loaded)
     └── sqlite-functions.ts # SQLite create/validate
 ```
 
 ### Key Patterns
-- **Adapter Pattern**: Database layer abstracts MongoDB vs SQLite
+- **Adapter Pattern**: Database layer abstracts MongoDB, PostgreSQL, Cloudflare D1 and SQLite
 - **Method Overloading**: Managed mode (pass MongoClient) vs unmanaged mode
-- **Lazy Loading**: sqlite3 only imported when `OTP_DB_DRIVER=sqlite`
+- **Lazy Loading**: sqlite3 only imported when `OTP_DB_DRIVER=sqlite`; pg only when `OTP_DB_DRIVER=postgres` and no client is passed
 - **Peppered Hashing**: OTP and contact IDs hashed with server-side pepper (required in production)
 
 ### Exports
 - Main: `dist/esm/onehitter.js` and `dist/cjs/onehitter.js`
-- Sub-exports: `./rate-limiter`, `./sender`, `./db/ensure-ttl`
+- Sub-exports: `./rate-limiter`, `./sender`, `./db/ensure-ttl`, `./db/postgres`, `./db/d1`
 
 ## Testing Notes
 
@@ -82,7 +91,8 @@ src/
 
 Key variables (see `.env.example` for full list):
 - `OTP_MONGO_CONNECTION` / `OTP_MONGO_DATABASE` / `OTP_MONGO_COLLECTION` - MongoDB config
-- `OTP_DB_DRIVER` - "mongodb" (default) or "sqlite"
+- `OTP_DB_DRIVER` - "mongodb" (default), "postgres" or "sqlite"
+- `OTP_POSTGRES_CONNECTION` / `OTP_POSTGRES_TABLE` - PostgreSQL config
 - `OTP_PEPPER` - HMAC pepper (required in production)
 - `OTP_EXPIRY` - OTP lifetime in seconds
 - `OTP_LENGTH` - OTP length (default: 6)

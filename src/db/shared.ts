@@ -9,16 +9,49 @@ export interface OtpDoc {
   createdAt: Date
 }
 
-export function currentDriver(): 'mongodb' | 'sqlite' {
+/**
+ * The part of a `pg` Pool, PoolClient or Client that OneHitter uses. Declared
+ * structurally so that `pg` and its types stay optional.
+ */
+export interface PgClient {
+  query(text: string, values?: any[]): Promise<{ rows: any[]; rowCount?: number | null }>
+}
+
+/**
+ * The part of a Cloudflare D1 binding (or D1 session) that OneHitter uses.
+ * Declared structurally so that Cloudflare's types stay optional.
+ */
+export interface D1Statement {
+  bind(...values: any[]): D1Statement
+  run(): Promise<{ results?: any[]; meta: any }>
+}
+export interface D1Client {
+  prepare(query: string): D1Statement
+  batch(statements: any[]): Promise<unknown>
+}
+
+export type DbClient = MongoClient | PgClient | D1Client
+
+// Same default as the email text and the MongoDB TTL index helper
+const DEFAULT_TTL_SECONDS = 1800
+
+/** OTP lifetime: OTP_EXPIRY, then the caller's value, then 30 minutes. */
+export function resolveTtlSeconds(ttlSeconds?: number): number {
+  const env = Number(process.env.OTP_EXPIRY)
+  if (Number.isFinite(env) && env > 0) return env
+  return ttlSeconds && ttlSeconds > 0 ? ttlSeconds : DEFAULT_TTL_SECONDS
+}
+
+export function currentDriver(): DbAdapter['name'] {
   const d = (process.env.OTP_DB_DRIVER) as any
-  return d === 'sqlite' ? 'sqlite' : 'mongodb'
+  return d === 'sqlite' || d === 'postgres' || d === 'd1' ? d : 'mongodb'
 }
 export const SQLITE_PATH: string = process.env.SQLITE_PATH ?? ':memory:'
 
 export interface DbAdapter {
-  readonly name: 'mongodb' | 'sqlite'
-  create(args: { client?: MongoClient; otp: OtpDoc }): Promise<InsertOneResult<unknown>>
-  validateWithStatus(args: { client?: MongoClient; otp: Pick<OtpDoc, 'contact' | 'otp'> }): Promise<ValidateStatus>
+  readonly name: 'mongodb' | 'sqlite' | 'postgres' | 'd1'
+  create(args: { client?: DbClient; otp: OtpDoc }): Promise<InsertOneResult<unknown>>
+  validateWithStatus(args: { client?: DbClient; otp: Pick<OtpDoc, 'contact' | 'otp'> }): Promise<ValidateStatus>
 }
 
 export const computeOtpHash = (contact: string, otp: string, opts?: { salt?: string }): string => {

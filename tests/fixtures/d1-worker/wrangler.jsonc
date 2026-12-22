@@ -1,0 +1,16 @@
+{
+  // Local only: used by tests/d1.js and never deployed
+  "name": "onehitter-d1-test",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": {
+    "OTP_PEPPER": "test-pepper",
+    "OTP_EXPIRY": "60",
+    "OTP_URL": "https://example.com",
+    "OTP_MESSAGE_FROM": "from@test.local",
+    "AWS_ACCESS_KEY_ID": "TESTKEY",
+    "AWS_SECRET_ACCESS_KEY": "not-a-real-secret"
+  },
+  "d1_databases": [{ "binding": "DB", "database_name": "onehitter-test", "database_id": "onehitter-test" }]
+}

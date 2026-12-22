@@ -42,5 +42,8 @@ jobs:
       - name: Unit tests (no external services)
         run: npm run test:unit
 
+      - name: Cloudflare D1 tests (local runtime, skipped below Node 22.19)
+        run: npx mocha tests/d1.js
+
       - name: Create .env.test for integration tests
         run: cp .env.example .env.test

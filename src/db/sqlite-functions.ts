@@ -1,5 +1,6 @@
 import type { InsertOneResult } from 'mongodb'
-import { SQLITE_PATH, computeOtpHash, computeContactId, type OtpDoc, type ValidateStatus } from './shared.js'
+import { SQLITE_PATH, computeOtpHash, computeContactId, resolveTtlSeconds, type OtpDoc, type ValidateStatus } from './shared.js'
+import { SQLITE_SCHEMA } from './sqlite-schema.js'
 
 let dbPromise: Promise<any> | null = null
 
@@ -31,16 +32,7 @@ async function openDb(): Promise<any> {
   const sqlite3 = await loadSqlite3()
   const db = new sqlite3.Database(SQLITE_PATH)
   db.serialize(() => {
-    db.run(
-      'CREATE TABLE IF NOT EXISTS otp (\n' +
-        '  id INTEGER PRIMARY KEY AUTOINCREMENT,\n' +
-        '  contactId TEXT NOT NULL,\n' +
-        '  otpHash TEXT NOT NULL,\n' +
-        '  createdAt INTEGER NOT NULL\n' +
-      ')',
-    )
-    db.run('CREATE INDEX IF NOT EXISTS idx_otp_contact_hash ON otp(contactId, otpHash)')
-    db.run('CREATE INDEX IF NOT EXISTS idx_otp_createdAt ON otp(createdAt)')
+    for (const sql of SQLITE_SCHEMA) db.run(sql)
   })
   return db
 }
@@ -101,13 +93,8 @@ export const otpValidateWithStatus = async (
           // If another concurrent validator deleted it first, changes will be 0
           if (this.changes !== 1) return resolve('not_found')
 
-          const ttlEnv = Number(process.env.OTP_EXPIRY)
-          const ttl = Number.isFinite(ttlEnv) ? ttlEnv : (typeof ttlSeconds === 'number' ? ttlSeconds : undefined)
-          if (typeof ttl === 'number' && ttl > 0) {
-            const ageMs = now.getTime() - createdAtMs
-            if (ageMs > ttl * 1000) return resolve('expired')
-          }
-          return resolve('ok')
+          const ageMs = now.getTime() - createdAtMs
+          return resolve(ageMs > resolveTtlSeconds(ttlSeconds) * 1000 ? 'expired' : 'ok')
         })
       },
     )
