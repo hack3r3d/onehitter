@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-OneHitter is a minimal, single-use one-time password (OTP) verification library for Node.js. It generates OTPs, stores hashed records, emails them via AWS SES, validates exactly once, and deletes them upon successful consumption.
+OneHitter is a minimal, single-use one-time password (OTP) verification library for Node.js. It generates OTPs, stores hashed records, emails them via AWS SES or a custom mailer, validates exactly once, and deletes them upon successful consumption.
 
 ## Build & Development Commands
 
@@ -44,7 +44,7 @@ npm run db:ensure-ttl      # Create/verify TTL index in MongoDB
 ### Core Flow
 1. `OneHitter.make()` → generates OTP string
 2. `OneHitter.create()` → stores hashed OTP in database
-3. `OneHitter.send()` → emails OTP via AWS SES
+3. `OneHitter.send()` → emails OTP via the `mailer` option, or AWS SES
 4. `OneHitter.validate()` / `validateStatus()` → single-use validation with atomic delete
 
 ### Source Structure
@@ -52,7 +52,7 @@ npm run db:ensure-ttl      # Create/verify TTL index in MongoDB
 src/
 ├── onehitter.ts           # Core class with make/create/send/validate
 ├── auth-otp-service.ts    # EventEmitter wrapper (auth:success/auth:failure)
-├── sender.ts              # Email composition & AWS SES integration
+├── sender.ts              # Email composition, mailer option & AWS SES default
 ├── rate-limiter.ts        # RateLimiter interface + InMemoryRateLimiter
 ├── config.ts              # Env var parsing (deferred, no import-time throws)
 └── db/

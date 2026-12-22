@@ -27,6 +27,7 @@ Included unit suites:
 - `tests/expiry.js` — default OTP lifetime
 - `tests/postgres-functions.js` — Postgres path with a fake client
 - `tests/mysql-functions.js` — MySQL/MariaDB path with a fake client
+- `tests/mailer.js` — custom mailers, including a real SMTP conversation with a local server
 - `tests/sqlite-functions.js` — SQLite path with stubbed sqlite3
 - `tests/sqlite-adapter.js` — adapter forwarding behavior
 - `tests/ensure-ttl.js` — Mongo TTL helper logic with fakes (no DB)
