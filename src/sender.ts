@@ -1,9 +1,10 @@
-import nodemailer from 'nodemailer'
+import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2'
+import nodemailer, { type Transporter } from 'nodemailer'
 import { OTP_MESSAGE_FROM, OTP_MESSAGE_SUBJECT, OTP_SES_REGION, OTP_EXPIRY } from './config.js'
 
 export interface SendOptions {
   region?: string
-  transporter?: nodemailer.Transporter
+  transporter?: Transporter
 }
 
 export interface MessageContext {
@@ -136,17 +137,11 @@ Once used, this one-time password can not be used again. That's why it's called 
  * @returns {Promise<void>} A Promise that resolves when the email is sent by the transporter.
  * @throws {Error} If the recipient (`to`) or the sender (`from`) address is missing.
  */
-function createSesTransport(region: string): nodemailer.Transporter {
+function createSesTransport(region: string): Transporter {
   // Force SESv2 path only; do not use legacy SES
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const sesv2 = require('@aws-sdk/client-sesv2') as typeof import('@aws-sdk/client-sesv2')
-    const client = new sesv2.SESv2Client({ region })
-    const opts: any = { SES: { sesClient: client, SendEmailCommand: sesv2.SendEmailCommand } }
-    return nodemailer.createTransport(opts)
-  } catch (err) {
-    throw new Error('SESv2 client not available. Install @aws-sdk/client-sesv2 to use OneHitter sender, or pass a Nodemailer transporter explicitly.')
-  }
+  return nodemailer.createTransport({
+    SES: { sesClient: new SESv2Client({ region }), SendEmailCommand },
+  })
 }
 
 async function send(
@@ -180,7 +175,7 @@ async function send(
   })
 }
 
-export function createSesV2Transport(region: string): nodemailer.Transporter {
+export function createSesV2Transport(region: string): Transporter {
   return createSesTransport(region)
 }
 

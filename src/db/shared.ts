@@ -1,3 +1,4 @@
+import { createHash, createHmac } from 'crypto'
 import type { MongoClient, InsertOneResult } from 'mongodb'
 
 export type ValidateStatus = 'ok' | 'not_found' | 'expired'
@@ -33,12 +34,10 @@ export const computeOtpHash = (contact: string, otp: string, opts?: { salt?: str
   const message = salt ? `${contact}|${otp}|${salt}` : `${contact}|${otp}`
   if (pepper) {
     // Use HMAC-SHA256 when a pepper (shared secret) is provided
-    const crypto = require('crypto') as typeof import('crypto')
-    return crypto.createHmac('sha256', pepper).update(message, 'utf8').digest('hex')
+    return createHmac('sha256', pepper).update(message, 'utf8').digest('hex')
   }
   // Fallback to SHA-256 if no pepper provided (non-production only)
-  const crypto = require('crypto') as typeof import('crypto')
-  return crypto.createHash('sha256').update(message, 'utf8').digest('hex')
+  return createHash('sha256').update(message, 'utf8').digest('hex')
 }
 
 /**
@@ -59,10 +58,9 @@ export const computeContactId = (contact: string, opts?: { salt?: string }): str
   }
 
   const message = salt ? `${contact}|${salt}` : contact
-  const crypto = require('crypto') as typeof import('crypto')
 
   if (pepper) {
-    return crypto.createHmac('sha256', pepper).update(message, 'utf8').digest('hex')
+    return createHmac('sha256', pepper).update(message, 'utf8').digest('hex')
   }
-  return crypto.createHash('sha256').update(message, 'utf8').digest('hex')
+  return createHash('sha256').update(message, 'utf8').digest('hex')
 }

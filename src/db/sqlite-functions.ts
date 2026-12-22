@@ -1,35 +1,37 @@
 import type { InsertOneResult } from 'mongodb'
 import { SQLITE_PATH, computeOtpHash, computeContactId, type OtpDoc, type ValidateStatus } from './shared.js'
 
-let sqlite3: any | undefined
-let db: any | null = null
+let dbPromise: Promise<any> | null = null
 
 // Bundler-safe loader for optional sqlite3 dependency.
-// Using eval('require') prevents bundlers from eagerly resolving the sqlite3
+// Going through eval prevents bundlers from eagerly resolving the sqlite3
 // module when the SQLite driver is not used (e.g. when OTP_DB_DRIVER=mongodb).
-function loadSqlite3(): any {
+// `require` only exists in the CommonJS build; the ESM build uses import().
+async function loadSqlite3(): Promise<any> {
   try {
-    // eslint-disable-next-line @typescript-eslint/no-implied-eval
-    const req = eval('require') as NodeRequire
-    return req('sqlite3')
+    if (eval('typeof require') === 'function') {
+      const req = eval('require') as NodeRequire
+      return req('sqlite3')
+    }
+    const mod = await eval("import('sqlite3')")
+    return mod.default ?? mod
   } catch (err: any) {
     // Provide a clear error when the SQLite driver is selected but sqlite3
     // is not installed in the host application.
     const message =
-      err && (err as any).code === 'MODULE_NOT_FOUND'
+      err?.code === 'MODULE_NOT_FOUND' || err?.code === 'ERR_MODULE_NOT_FOUND'
         ? 'The sqlite3 package is not installed. Install it with "npm install sqlite3" to use OTP_DB_DRIVER=sqlite.'
         : `Failed to load sqlite3 driver: ${String(err)}`
     throw new Error(message)
   }
 }
 
-function getDb(): any {
-  if (db) return db
+async function openDb(): Promise<any> {
   // Lazy-load sqlite3 only when the SQLite driver is actually used
-  const s: any = sqlite3 ?? (sqlite3 = loadSqlite3())
-  db = new s.Database(SQLITE_PATH)
+  const sqlite3 = await loadSqlite3()
+  const db = new sqlite3.Database(SQLITE_PATH)
   db.serialize(() => {
-    db!.run(
+    db.run(
       'CREATE TABLE IF NOT EXISTS otp (\n' +
         '  id INTEGER PRIMARY KEY AUTOINCREMENT,\n' +
         '  contactId TEXT NOT NULL,\n' +
@@ -37,14 +39,25 @@ function getDb(): any {
         '  createdAt INTEGER NOT NULL\n' +
       ')',
     )
-    db!.run('CREATE INDEX IF NOT EXISTS idx_otp_contact_hash ON otp(contactId, otpHash)')
-    db!.run('CREATE INDEX IF NOT EXISTS idx_otp_createdAt ON otp(createdAt)')
+    db.run('CREATE INDEX IF NOT EXISTS idx_otp_contact_hash ON otp(contactId, otpHash)')
+    db.run('CREATE INDEX IF NOT EXISTS idx_otp_createdAt ON otp(createdAt)')
   })
   return db
 }
 
+// Cache the promise, not the handle, so concurrent first calls share one database
+function getDb(): Promise<any> {
+  if (!dbPromise) {
+    dbPromise = openDb().catch((err) => {
+      dbPromise = null
+      throw err
+    })
+  }
+  return dbPromise
+}
+
 export const otpCreate = async (otp: OtpDoc): Promise<InsertOneResult<unknown>> => {
-  const database = getDb()
+  const database = await getDb()
   const createdAt = otp.createdAt ? otp.createdAt.getTime() : Date.now()
   const otpHash = computeOtpHash(otp.contact, otp.otp)
   const contactId = computeContactId(otp.contact)
@@ -67,7 +80,7 @@ export const otpValidateWithStatus = async (
   now: Date = new Date(),
   ttlSeconds?: number,
 ): Promise<ValidateStatus> => {
-  const database = getDb()
+  const database = await getDb()
   const otpHash = computeOtpHash(otp.contact, otp.otp)
   const contactId = computeContactId(otp.contact)
 

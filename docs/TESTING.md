@@ -23,6 +23,7 @@ Included unit suites:
 - `tests/make.js` — OTP generation behavior
 - `tests/rate-limiter-defaults.js` — rate limiter defaults
 - `tests/sender.js` — email construction (nodemailer is stubbed)
+- `tests/esm.js` — the ESM build under native Node ESM
 - `tests/sqlite-functions.js` — SQLite path with stubbed sqlite3
 - `tests/sqlite-adapter.js` — adapter forwarding behavior
 - `tests/ensure-ttl.js` — Mongo TTL helper logic with fakes (no DB)
@@ -33,7 +34,8 @@ Requires MongoDB. Either use Testcontainers (no Docker CLI commands) or Docker C
 
 Option A — Testcontainers (recommended):
 
-- Runs a MongoDB container automatically via Mocha bootstrap, sets envs.
+- Runs a MongoDB container automatically via Mocha bootstrap and always uses it, whatever `.env.test` says.
+- If Docker is not at the default socket (e.g. Colima), set `DOCKER_HOST` and `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`.
 - Command:
 
 ```
@@ -55,10 +57,13 @@ Then run:
 npm run test:integration
 ```
 
-Email/SES tests: The default `npm test` excludes the email-send test by grep. To explicitly run it:
+Integration tests skip when `OTP_MONGO_CONNECTION` is not a local address. To run them against a remote test database anyway, set `ONEHITTER_TEST_ALLOW_REMOTE_DB=true`.
+
+Email/SES tests: real emails are only sent when `ONEHITTER_TEST_SEND_EMAIL=true`, which these scripts set:
 
 ```
 npm run test:send
+npm run test:ses
 ```
 
 ## Notes
