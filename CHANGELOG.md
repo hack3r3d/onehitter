@@ -1,4 +1,25 @@
 # CHANGE LOG
+## 3.0.0
+Breaking changes
+[x] Dropped Node 18. Requires Node 20.19+, 22.12+ or 24
+[x] Upgraded nodemailer to version 10. If you pass your own transporter, check the nodemailer 8, 9 and 10 release notes
+[x] ESM and CommonJS entry points now ship separate type definitions
+[x] OtpAuthService no longer logs the user ID on each attempt. Use the auth:success and auth:failure events instead
+
+Fixes
+[x] Fixed ESM build: creating and validating OTPs and sending email failed with "require is not defined" under native Node ESM
+[x] Fixed types for ESM TypeScript projects, where `new OneHitter()` was a type error
+
+Security
+[x] Raised minimum mongodb (7.10.1), nodemailer (10.6.7) and AWS SDK versions to resolve all known advisories in production dependencies
+
+Other
+[x] sqlite3 version 6 is now supported alongside version 5
+[x] Tests no longer use a remote MongoDB or send real email unless explicitly enabled
+
+## 2.0.14
+[x] Message subject, text, html and template functions can now be async
+
 ## 2.0.13
 [x] Fixed ESM build: added explicit .js extensions to all relative imports to support ES module resolution
 
