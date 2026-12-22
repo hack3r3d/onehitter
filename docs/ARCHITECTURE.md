@@ -17,8 +17,10 @@ High-level components:
 
 - Storage adapters (src/db)
   - MongoAdapter 	 `mongodb-functions.ts` (atomic findOneAndDelete + expiry check)
+  - PostgresAdapter 	 `postgres-functions.ts` (atomic DELETE ... RETURNING + expiry check)
+  - D1Adapter 	 `d1-functions.ts` (atomic DELETE ... RETURNING + expiry check)
   - SqliteAdapter 	 `sqlite-functions.ts` (newest id wins + expiry check)
-  - Adapter selection comes from `OTP_DB_DRIVER` or from passing a `MongoClient`
+  - Adapter selection comes from `OTP_DB_DRIVER` or from passing a `MongoClient` or a `pg` Pool/Client or a D1 binding
 
 - Email sender (src/sender.ts)
   - Builds message from env or user overrides (text or HTML)

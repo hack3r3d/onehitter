@@ -28,6 +28,17 @@ module.exports = {
       ctx.skip()
     }
   },
+  skipIfNoPostgresConnection(ctx) {
+    const uri = process.env.OTP_POSTGRES_CONNECTION
+    if (!uri) {
+      console.warn('[SKIP] Postgres tests: OTP_POSTGRES_CONNECTION not set. Run "npm run test:postgres:tc" to use Testcontainers.')
+      ctx.skip()
+    }
+    if (!LOCAL_HOSTS.has(new URL(uri).hostname) && process.env.ONEHITTER_TEST_ALLOW_REMOTE_DB !== 'true') {
+      console.warn('[SKIP] Postgres tests: OTP_POSTGRES_CONNECTION is not local. Run "npm run test:postgres:tc", or set ONEHITTER_TEST_ALLOW_REMOTE_DB=true to use it anyway.')
+      ctx.skip()
+    }
+  },
   skipIfNotTestDatabase(ctx) {
     const db = process.env.OTP_MONGO_DATABASE || process.env.MONGO_DATABASE
     if (!db || db.search(/test/) < 0) {

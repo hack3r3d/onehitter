@@ -1,5 +1,5 @@
 import type { MongoClient, InsertOneResult, Document, ObjectId, WithId } from 'mongodb'
-import { computeOtpHash, computeContactId, type ValidateStatus, type OtpDoc } from './shared.js'
+import { computeOtpHash, computeContactId, resolveTtlSeconds, type ValidateStatus, type OtpDoc } from './shared.js'
 
 // Persisted DB shape does NOT store plaintext otp or contact
 interface StoredOtpDoc {
@@ -58,13 +58,8 @@ export const otpValidateWithStatus = async (
 
   if (!deleted) return 'not_found'
 
-  const ttl = Number.isFinite(Number(process.env.OTP_EXPIRY)) ? Number(process.env.OTP_EXPIRY) : ttlSeconds
-  if (typeof ttl === 'number' && ttl > 0) {
-    const createdAt = new Date(deleted.createdAt)
-    const ageMs = now.getTime() - createdAt.getTime()
-    if (ageMs > ttl * 1000) return 'expired'
-  }
-  return 'ok'
+  const ageMs = now.getTime() - new Date(deleted.createdAt).getTime()
+  return ageMs > resolveTtlSeconds(ttlSeconds) * 1000 ? 'expired' : 'ok'
 }
 
 export const otpValidate = async (

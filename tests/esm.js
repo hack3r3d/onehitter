@@ -16,6 +16,8 @@ describe('ESM build', () => {
   it('loads every sub-export', async () => {
     assert.strictEqual(typeof (await import('onehitter/rate-limiter')).InMemoryRateLimiter, 'function')
     assert.strictEqual(typeof (await import('onehitter/db/ensure-ttl')).ensureCreatedAtTTLIndex, 'function')
+    assert.strictEqual(typeof (await import('onehitter/db/postgres')).ensurePostgresSchema, 'function')
+    assert.strictEqual(typeof (await import('onehitter/db/d1')).ensureD1Schema, 'function')
   })
 
   it('creates an SES transport', async () => {

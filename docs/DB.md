@@ -1,15 +1,23 @@
 # Database setup and drivers
 
-OneHitter supports two storage drivers:
+OneHitter supports four storage drivers:
 
 - MongoDB (default) — production-ready, single-use guarantee with an atomic operation; recommended TTL index for cleanup
+- PostgreSQL — single-use guarantee with an atomic operation; you create the table and schedule cleanup
+- Cloudflare D1 — for Workers; single-use guarantee with an atomic operation; you create the table and schedule cleanup
 - SQLite (experimental) — convenient for small apps and tests; single-use guarantee; no background TTL cleanup
 
-Select driver via env:
+With every driver, OTPs expire after `OTP_EXPIRY` seconds, or 30 minutes if it is unset or invalid.
+
+Select driver via env, or pass a client (`MongoClient`, `pg` Pool/Client or D1 binding), which always takes priority:
 
 ```env
 # Default is mongodb
 OTP_DB_DRIVER=mongodb
+# For PostgreSQL
+# OTP_DB_DRIVER=postgres
+# OTP_POSTGRES_CONNECTION=postgres://user:pass@localhost:5432/myapp
+# OTP_POSTGRES_TABLE=onehitter_otp   # optional; "table" or "schema.table"
 # For SQLite
 # OTP_DB_DRIVER=sqlite
 # SQLITE_PATH=./onehitter.sqlite   # optional; default is :memory:
@@ -50,6 +58,106 @@ Notes:
 - `contactId` is a deterministic, peppered hash of the original contact (e.g., email).
 - The original contact value is **not** stored in the database; it is only provided at call time for hashing and lookups.
 
+## PostgreSQL
+
+Install the driver in your app: `npm install pg`.
+
+Create the table once, at startup or in a migration. This is safe to run repeatedly:
+
+```js
+const { Pool } = require('pg')
+const { ensurePostgresSchema } = require('onehitter/db/postgres')
+
+const pool = new Pool({ connectionString: process.env.OTP_POSTGRES_CONNECTION })
+await ensurePostgresSchema(pool)
+```
+
+Or put the equivalent SQL in your own migrations:
+
+```sql
+CREATE TABLE onehitter_otp (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  contact_id TEXT NOT NULL,
+  otp_hash TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX onehitter_otp_contact_hash_idx ON onehitter_otp (contact_id, otp_hash);
+CREATE INDEX onehitter_otp_created_at_idx ON onehitter_otp (created_at);
+```
+
+Then either pass your own `pg` Pool or Client, which works whatever `OTP_DB_DRIVER` is set to:
+
+```js
+await one.create(pool, { contact, otp, createdAt: new Date() })
+const ok = await one.validate(pool, { contact, otp })
+```
+
+or set `OTP_DB_DRIVER=postgres` and `OTP_POSTGRES_CONNECTION` and leave the client out. OneHitter then opens its own pool on first use. `OtpAuthService` needs this second form.
+
+Expired OTPs are rejected at validation but not deleted in the background, because PostgreSQL has no TTL indexes. Remove them on a schedule:
+
+```js
+const { purgeExpiredPostgresOtps } = require('onehitter/db/postgres')
+setInterval(() => purgeExpiredPostgresOtps(pool).catch(console.error), 60 * 60 * 1000)
+```
+
+Notes:
+- If you validate inside a transaction and roll it back, the OTP becomes valid again
+
+## Cloudflare D1
+
+Pass the D1 binding as the client. `OTP_DB_DRIVER` is not needed, and nothing extra has to be installed.
+
+`wrangler.jsonc` needs the `nodejs_compat` flag, and a `compatibility_date` of 2025-04-01 or later so that `process.env` is filled from your vars and secrets:
+
+```jsonc
+{
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "d1_databases": [{ "binding": "DB", "database_name": "myapp", "database_id": "..." }]
+}
+```
+
+Create the table with a D1 migration:
+
+```sql
+CREATE TABLE IF NOT EXISTS otp (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  contactId TEXT NOT NULL,
+  otpHash TEXT NOT NULL,
+  createdAt INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_otp_contact_hash ON otp(contactId, otpHash);
+CREATE INDEX IF NOT EXISTS idx_otp_createdAt ON otp(createdAt);
+```
+
+`ensureD1Schema(env.DB)` from `onehitter/db/d1` does the same from code.
+
+```js
+import OneHitter from 'onehitter'
+import { purgeExpiredD1Otps } from 'onehitter/db/d1'
+
+const one = new OneHitter()
+
+export default {
+  async fetch(request, env) {
+    const { contact, otp } = await request.json()
+    const status = await one.validateStatus(env.DB, { contact, otp })
+    return Response.json({ status }, { status: status === 'ok' ? 200 : 401 })
+  },
+  // D1 has no TTL indexes: run this from a Cron Trigger
+  async scheduled(event, env) {
+    await purgeExpiredD1Otps(env.DB)
+  },
+}
+```
+
+Notes:
+- Set `OTP_PEPPER` with `wrangler secret put OTP_PEPPER`. `NODE_ENV` may not be `production` in a Worker, in which case a missing pepper is not reported
+- `send()` works from a Worker if you set `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` as secrets
+- The built-in in-memory rate limiter is per isolate, so it does not protect a Worker. Provide your own
+- `OtpAuthService` does not work with D1, because it does not pass a client
+
 ## SQLite
 
 - Set `OTP_DB_DRIVER=sqlite` and optionally `SQLITE_PATH` to a file path (default `:memory:`)
@@ -62,4 +170,4 @@ Caveats:
 
 ## Adding new adapters
 
-See `src/db/mongo-adapter.ts`, `src/db/sqlite-adapter.ts`, and the shared types in `src/db/shared.ts` for the adapter interface. Contributions for additional drivers are welcome.
+See `src/db/mongo-adapter.ts`, `src/db/postgres-adapter.ts`, `src/db/d1-adapter.ts`, `src/db/sqlite-adapter.ts`, and the shared types in `src/db/shared.ts` for the adapter interface. Contributions for additional drivers are welcome.

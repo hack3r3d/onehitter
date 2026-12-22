@@ -1,6 +1,6 @@
 import type { MongoClient, InsertOneResult } from 'mongodb'
-import type { OtpDoc, ValidateStatus } from './db/shared.js'
-import { getAdapter } from './db/index.js'
+import type { D1Client, DbClient, OtpDoc, PgClient, ValidateStatus } from './db/shared.js'
+import { getAdapter, isD1Client, isMongoClient, isPgClient } from './db/index.js'
 import sendEmail, { type MessageConfig, type MessageTemplate } from './sender.js'
 import otpGenerator from 'otp-generator'
 import { NoopRateLimiter, InMemoryRateLimiter, type OneHitterOptions, type RateLimiter } from './rate-limiter.js'
@@ -21,6 +21,12 @@ import {
 type EmailOption = { message?: MessageConfig | MessageTemplate }
 
 type EmailRuntimeOptions = { region?: string }
+
+// Methods accept (otp) or (client, otp)
+function splitArgs<T>(arg1: DbClient | T, arg2?: T): { client?: DbClient; otp: T } {
+  const client = isMongoClient(arg1) || isPgClient(arg1) || isD1Client(arg1) ? (arg1 as DbClient) : undefined
+  return { client, otp: (client || arg2 ? arg2 : arg1) as T }
+}
 
 type OneHitterOpts = OneHitterOptions & EmailOption & { email?: EmailRuntimeOptions }
 
@@ -76,8 +82,8 @@ class OneHitter {
    * This function is designed to support two distinct operational modes
    * (or "drivers") through its overloads:
    * 1. An **unmanaged mode** where only the OTP document is provided, and the
-   * function uses an internal, pooled MongoClient.
-   * 2. A **managed mode** where an existing MongoClient is provided (e.g., to
+   * driver selected by `OTP_DB_DRIVER` manages the connection (SQLite and Postgres).
+   * 2. A **managed mode** where an existing MongoClient, pg Pool/Client or D1 binding is provided (e.g., to
    * participate in an active transaction or session).
    *
    * The implementation uses type-checking heuristics to determine the calling
@@ -90,12 +96,10 @@ class OneHitter {
    * result of the MongoDB insertion operation.
   */
   async create(otp: OtpDoc): Promise<InsertOneResult<unknown>>
-  async create(client: MongoClient, otp: OtpDoc): Promise<InsertOneResult<unknown>>
-  async create(arg1: MongoClient | OtpDoc, arg2?: OtpDoc): Promise<InsertOneResult<unknown>> {
-    const isOtpFirst = (arg1 as any)?.contact && !(arg1 as any)?.db
-    const otp = (isOtpFirst ? (arg1 as OtpDoc) : (arg2 as OtpDoc))
-    const client = isOtpFirst ? undefined : (arg1 as MongoClient)
-    const adapter = getAdapter({ hasClient: !!client })
+  async create(client: MongoClient | PgClient | D1Client, otp: OtpDoc): Promise<InsertOneResult<unknown>>
+  async create(arg1: DbClient | OtpDoc, arg2?: OtpDoc): Promise<InsertOneResult<unknown>> {
+    const { client, otp } = splitArgs(arg1, arg2)
+    const adapter = getAdapter(client)
     return await adapter.create({ client, otp })
   }
 
@@ -150,8 +154,8 @@ class OneHitter {
    * and ready for use, or `false` otherwise.
   */
   async validate(otp: Pick<OtpDoc, 'contact' | 'otp'>): Promise<boolean>
-  async validate(client: MongoClient, otp: Pick<OtpDoc, 'contact' | 'otp'>): Promise<boolean>
-  async validate(arg1: MongoClient | Pick<OtpDoc, 'contact' | 'otp'>, arg2?: Pick<OtpDoc, 'contact' | 'otp'>): Promise<boolean> {
+  async validate(client: MongoClient | PgClient | D1Client, otp: Pick<OtpDoc, 'contact' | 'otp'>): Promise<boolean>
+  async validate(arg1: DbClient | Pick<OtpDoc, 'contact' | 'otp'>, arg2?: Pick<OtpDoc, 'contact' | 'otp'>): Promise<boolean> {
     const status = await this.validateStatus(arg1 as any, arg2 as any)
     return status === 'ok'
   }
@@ -169,8 +173,9 @@ class OneHitter {
    * between failure reasons (e.g., 'mismatch', 'expired', 'blocked').
    *
    * **Argument Resolution:**
-   * - It determines if a `MongoClient` was passed in `arg1` (managed mode) by checking
-   * for the existence of a database-like property (`.db`).
+   * - It determines if a client was passed in `arg1` (managed mode) by checking for a
+   * `.db` method (MongoClient), a `.query` method (pg Pool or Client), or `.prepare` and
+   * `.batch` methods (Cloudflare D1 binding).
    * - It then correctly assigns the OTP data from either `arg1` or `arg2`.
    *
    * **Security Flow:**
@@ -187,15 +192,14 @@ class OneHitter {
    * Possible values include: 'ok', 'expired', 'mismatch', 'used', or 'blocked'.
    */
   async validateStatus(otp: Pick<OtpDoc, 'contact' | 'otp'>): Promise<ValidateStatus | 'blocked'>
-  async validateStatus(client: MongoClient, otp: Pick<OtpDoc, 'contact' | 'otp'>): Promise<ValidateStatus | 'blocked'>
-  async validateStatus(arg1: MongoClient | Pick<OtpDoc, 'contact' | 'otp'>, arg2?: Pick<OtpDoc, 'contact' | 'otp'>): Promise<ValidateStatus | 'blocked'> {
-    const hasClient = typeof (arg1 as any)?.db === 'function'
-    const otp = (hasClient ? (arg2 as any) : (arg1 as any)) as Pick<OtpDoc, 'contact' | 'otp'>
+  async validateStatus(client: MongoClient | PgClient | D1Client, otp: Pick<OtpDoc, 'contact' | 'otp'>): Promise<ValidateStatus | 'blocked'>
+  async validateStatus(arg1: DbClient | Pick<OtpDoc, 'contact' | 'otp'>, arg2?: Pick<OtpDoc, 'contact' | 'otp'>): Promise<ValidateStatus | 'blocked'> {
+    const { client, otp } = splitArgs(arg1, arg2)
     const allowed = await this.limiter.beforeValidate(otp.contact)
     if (!allowed) return 'blocked'
 
-    const adapter = getAdapter({ hasClient })
-    const status = await adapter.validateWithStatus({ client: hasClient ? (arg1 as any) : undefined, otp })
+    const adapter = getAdapter(client)
+    const status = await adapter.validateWithStatus({ client, otp })
     if (status === 'ok') await this.limiter.onSuccess(otp.contact)
     else await this.limiter.onFailure(otp.contact)
     return status

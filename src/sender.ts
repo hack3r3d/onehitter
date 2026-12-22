@@ -114,6 +114,15 @@ Once used, this one-time password can not be used again. That's why it's called 
   return { subject, text, html, from }
 }
 
+// Cloudflare bundles the browser build of the AWS SDK, which does not read
+// credentials from the environment. Elsewhere the default provider chain works.
+function workerCredentials() {
+  if ((globalThis as any).navigator?.userAgent !== 'Cloudflare-Workers') return undefined
+  const { AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN } = process.env
+  if (!AWS_ACCESS_KEY_ID || !AWS_SECRET_ACCESS_KEY) return undefined
+  return { accessKeyId: AWS_ACCESS_KEY_ID, secretAccessKey: AWS_SECRET_ACCESS_KEY, sessionToken: AWS_SESSION_TOKEN }
+}
+
 /**
  * @async
  * @function send
@@ -139,9 +148,9 @@ Once used, this one-time password can not be used again. That's why it's called 
  */
 function createSesTransport(region: string): Transporter {
   // Force SESv2 path only; do not use legacy SES
-  return nodemailer.createTransport({
-    SES: { sesClient: new SESv2Client({ region }), SendEmailCommand },
-  })
+  const credentials = workerCredentials()
+  const sesClient = new SESv2Client({ region, ...(credentials && { credentials }) })
+  return nodemailer.createTransport({ SES: { sesClient, SendEmailCommand } })
 }
 
 async function send(
