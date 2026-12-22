@@ -7,18 +7,18 @@ It generates an OTP, stores a hashed record, emails it to the user, then validat
 ## Why it exists
 - Simple, pragmatic OTP without a big auth stack
 - Explicit single-use guarantee (consume on validate)
-- Clear app ownership of DB client lifecycle (no hidden globals)
+- Your app can own the database client and pass it in
 - Reasonable security posture by default (hashed OTP with pepper, rate-limiter hooks)
 
 ## Features
 - Single-use validation: OTP is consumed (deleted) on successful validate
 - Detailed outcomes with `validateStatus()`: 'ok' | 'not_found' | 'expired' | 'blocked'
 - Pluggable storage: MongoDB (default), PostgreSQL, Cloudflare D1 and SQLite (experimental)
-- Expiry: code-level check plus MongoDB TTL helper (`npm run db:ensure-ttl`)
+- Expiry: checked at validation (30 minutes unless `OTP_EXPIRY` is set), plus cleanup helpers for MongoDB, PostgreSQL and D1
 - Email delivery via AWS SES (Nodemailer) with configurable subject/text/HTML templates
 - Secure hashing: HMAC with server-side pepper; plaintext OTP is never stored
 - Rate limiting hooks and optional built-in in-memory limiter (env-flag enable)
-- Explicit client lifecycle: you manage the MongoClient; no hidden globals
+- Client lifecycle: pass your own `MongoClient`, `pg` Pool/Client or D1 binding. PostgreSQL and SQLite can also open their own connection from env
 - ESM and CJS builds, bundled TypeScript types
 - Node 20.19+, 22.12+ and 24 supported (see engines in package.json)
 
@@ -29,19 +29,18 @@ It generates an OTP, stores a hashed record, emails it to the user, then validat
   - send(to, otp): email the OTP via SES (customizable template)
   - validate / validateStatus(...): consume once and return success or a detailed status
 - Storage adapter: MongoDB (default), PostgreSQL or SQLite (experimental). Choose with `OTP_DB_DRIVER` (`mongodb`, `postgres` or `sqlite`), or pass a client. For Cloudflare D1, pass the binding.
-- Expiry: checked at validation time; MongoDB users should also create a TTL index on `createdAt` for cleanup.
+- Expiry: checked at validation time, after `OTP_EXPIRY` seconds or 30 minutes if it is unset. Expired rows also need cleaning up: a TTL index on MongoDB, or a scheduled purge on PostgreSQL and D1 (see [Cleaning up expired codes](#cleaning-up-expired-codes)).
 - Rate limiting: bring your own limiter or enable a built-in in-memory limiter via env flags.
 
 See docs/ARCHITECTURE.md for a deeper dive.
 
 ## Quick start
-1) Install and build
+1) Install
 ```bash
-npm install
-npm run build
+npm install onehitter
 ```
 
-2) Configure minimal env
+2) Configure minimal env (the `OTP_MONGO_*` values are only for MongoDB)
 ```env
 OTP_MONGO_CONNECTION=mongodb+srv://...
 OTP_MONGO_DATABASE=myapp
@@ -75,7 +74,36 @@ const ok = await one.validate(client, { contact: 'user@example.com', otp })
 await client.close()
 ```
 
-- To automatically purge old OTPs in MongoDB, create a TTL index on `createdAt` (see docs/DB.md).
+PostgreSQL (`npm install pg`)
+```js
+const { Pool } = require('pg')
+const OneHitter = require('onehitter').default
+const { ensurePostgresSchema } = require('onehitter/db/postgres')
+
+const pool = new Pool({ connectionString: process.env.DATABASE_URL })
+await ensurePostgresSchema(pool) // creates the table if needed
+
+const one = new OneHitter()
+const otp = one.make()
+await one.create(pool, { contact: 'user@example.com', otp, createdAt: new Date() })
+const ok = await one.validate(pool, { contact: 'user@example.com', otp })
+```
+
+Cloudflare D1 (needs the `nodejs_compat` flag; create the table first, see [DB.md](docs/DB.md#cloudflare-d1))
+```js
+import OneHitter from 'onehitter'
+
+const one = new OneHitter()
+
+export default {
+  async fetch(request, env) {
+    const { contact, otp } = await request.json()
+    const ok = await one.validate(env.DB, { contact, otp })
+    return Response.json({ ok }, { status: ok ? 200 : 401 })
+  },
+}
+```
+
 - For detailed validation outcomes (expired/not_found/blocked), use `validateStatus()` (see examples/validate-status.md).
 
 ## API at a glance
@@ -105,6 +133,14 @@ if (status === 'ok') {
 - PostgreSQL: pass a `pg` Pool or Client, or set `OTP_DB_DRIVER=postgres` and `OTP_POSTGRES_CONNECTION`. Create the table first with `ensurePostgresSchema()` (see docs/DB.md).
 - Cloudflare D1: pass the binding (`env.DB`) from a Worker with `nodejs_compat` enabled. Create the table first (see docs/DB.md).
 - Optional: SQLite (`OTP_DB_DRIVER=sqlite`, optional `SQLITE_PATH`); good for tests/small apps.
+
+### Cleaning up expired codes
+Expired codes are always rejected, but their rows stay in the database until they are removed:
+
+- MongoDB: create a TTL index once with `ensureCreatedAtTTLIndex(client, ttlSeconds)` from `onehitter/db/ensure-ttl`.
+- PostgreSQL: call `purgeExpiredPostgresOtps(pool)` from `onehitter/db/postgres` on a schedule.
+- Cloudflare D1: call `purgeExpiredD1Otps(env.DB)` from `onehitter/db/d1` in a Cron Trigger.
+- SQLite: no helper; delete old rows from the `otp` table yourself.
 
 ### Database driver env
 - `OTP_DB_DRIVER` (optional): selects the storage driver.
@@ -136,7 +172,7 @@ Details and tradeoffs: docs/DB.md
   - SES sandbox: you must verify recipients or request production access.
 
 - Expiry and cleanup
-  - Expiry is enforced at validation time. Automatic deletion of expired OTPs in MongoDB requires a TTL index on `createdAt` (run `npm run db:ensure-ttl`). Changing `OTP_EXPIRY` does not automatically change the TTL index—run the helper or recreate the index.
+  - Expiry is enforced at validation time. Automatic deletion of expired OTPs in MongoDB requires a TTL index on `createdAt`. Changing `OTP_EXPIRY` does not change the TTL index; run `ensureCreatedAtTTLIndex()` again to update it.
   - SQLite has no background cleanup; old rows persist until validated or removed by your app.
 
 - Rate limiting
