@@ -20,8 +20,9 @@ High-level components:
   - PostgresAdapter 	 `postgres-functions.ts` (atomic DELETE ... RETURNING + expiry check)
   - MysqlAdapter 	 `mysql-functions.ts` (atomic DELETE, decided by affected rows)
   - D1Adapter 	 `d1-functions.ts` (atomic DELETE ... RETURNING + expiry check)
+  - BetterSqlite3Adapter 	 `better-sqlite3-functions.ts` (atomic DELETE ... RETURNING + expiry check)
   - SqliteAdapter 	 `sqlite-functions.ts` (newest id wins + expiry check)
-  - Adapter selection comes from `OTP_DB_DRIVER` or from passing a `MongoClient` or a `pg`, `mysql2` or `mariadb` client, or a D1 binding
+  - Adapter selection comes from `OTP_DB_DRIVER` or from passing a `MongoClient` or a `pg`, `mysql2` or `mariadb` client, a `better-sqlite3` Database, or a D1 binding
 
 - Email sender (src/sender.ts)
   - Builds message from env or user overrides (text or HTML)

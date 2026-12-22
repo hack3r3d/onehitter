@@ -1,5 +1,5 @@
 import type { MongoClient, InsertOneResult } from 'mongodb'
-import type { D1Client, DbClient, MysqlClient, OtpDoc, PgClient, ValidateStatus } from './db/shared.js'
+import type { BetterSqlite3Client, D1Client, DbClient, MysqlClient, OtpDoc, PgClient, ValidateStatus } from './db/shared.js'
 import { getAdapter, isDbClient } from './db/index.js'
 import sendEmail, { type Mailer, type MessageConfig, type MessageTemplate } from './sender.js'
 import otpGenerator from 'otp-generator'
@@ -90,7 +90,7 @@ class OneHitter {
    * (or "drivers") through its overloads:
    * 1. An **unmanaged mode** where only the OTP document is provided, and the
    * driver selected by `OTP_DB_DRIVER` manages the connection (SQLite, Postgres and MySQL).
-   * 2. A **managed mode** where an existing MongoClient, pg, mysql2 or mariadb client, or D1 binding is provided (e.g., to
+   * 2. A **managed mode** where an existing MongoClient, pg, mysql2 or mariadb client, better-sqlite3 Database, or D1 binding is provided (e.g., to
    * participate in an active transaction or session).
    *
    * The implementation uses type-checking heuristics to determine the calling
@@ -103,7 +103,7 @@ class OneHitter {
    * result of the MongoDB insertion operation.
   */
   async create(otp: OtpDoc): Promise<InsertOneResult<unknown>>
-  async create(client: MongoClient | PgClient | MysqlClient | D1Client, otp: OtpDoc): Promise<InsertOneResult<unknown>>
+  async create(client: MongoClient | PgClient | MysqlClient | D1Client | BetterSqlite3Client, otp: OtpDoc): Promise<InsertOneResult<unknown>>
   async create(arg1: DbClient | OtpDoc, arg2?: OtpDoc): Promise<InsertOneResult<unknown>> {
     const { client, otp } = splitArgs(arg1, arg2)
     const adapter = getAdapter(client)
@@ -161,7 +161,7 @@ class OneHitter {
    * and ready for use, or `false` otherwise.
   */
   async validate(otp: Pick<OtpDoc, 'contact' | 'otp'>): Promise<boolean>
-  async validate(client: MongoClient | PgClient | MysqlClient | D1Client, otp: Pick<OtpDoc, 'contact' | 'otp'>): Promise<boolean>
+  async validate(client: MongoClient | PgClient | MysqlClient | D1Client | BetterSqlite3Client, otp: Pick<OtpDoc, 'contact' | 'otp'>): Promise<boolean>
   async validate(arg1: DbClient | Pick<OtpDoc, 'contact' | 'otp'>, arg2?: Pick<OtpDoc, 'contact' | 'otp'>): Promise<boolean> {
     const status = await this.validateStatus(arg1 as any, arg2 as any)
     return status === 'ok'
@@ -197,7 +197,7 @@ class OneHitter {
    * Possible values include: 'ok', 'expired', 'mismatch', 'used', or 'blocked'.
    */
   async validateStatus(otp: Pick<OtpDoc, 'contact' | 'otp'>): Promise<ValidateStatus | 'blocked'>
-  async validateStatus(client: MongoClient | PgClient | MysqlClient | D1Client, otp: Pick<OtpDoc, 'contact' | 'otp'>): Promise<ValidateStatus | 'blocked'>
+  async validateStatus(client: MongoClient | PgClient | MysqlClient | D1Client | BetterSqlite3Client, otp: Pick<OtpDoc, 'contact' | 'otp'>): Promise<ValidateStatus | 'blocked'>
   async validateStatus(arg1: DbClient | Pick<OtpDoc, 'contact' | 'otp'>, arg2?: Pick<OtpDoc, 'contact' | 'otp'>): Promise<ValidateStatus | 'blocked'> {
     const { client, otp } = splitArgs(arg1, arg2)
     const allowed = await this.limiter.beforeValidate(otp.contact)

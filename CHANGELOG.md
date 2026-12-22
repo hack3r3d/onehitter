@@ -1,4 +1,11 @@
 # CHANGE LOG
+## 3.3.0
+New
+[x] Added better-sqlite3 storage: pass a better-sqlite3 Database. See docs/DB.md
+
+Fixes
+[x] With OTP_DB_DRIVER=sqlite, failing to open the database or create its table now rejects create and validate instead of crashing the process
+
 ## 3.2.0
 New
 [x] Added the mailer option: send through Resend, Postmark, SendGrid, SMTP or anything else instead of AWS SES. See docs/EMAIL.md

@@ -1,16 +1,17 @@
 # Database setup and drivers
 
-OneHitter supports five storage drivers:
+OneHitter supports six storage drivers:
 
 - MongoDB (default) — production-ready, single-use guarantee with an atomic operation; recommended TTL index for cleanup
 - PostgreSQL — single-use guarantee with an atomic operation; you create the table and schedule cleanup
 - MySQL and MariaDB — single-use guarantee with an atomic operation; you create the table and schedule cleanup
 - Cloudflare D1 — for Workers; single-use guarantee with an atomic operation; you create the table and schedule cleanup
-- SQLite (experimental) — convenient for small apps and tests; single-use guarantee; no background TTL cleanup
+- SQLite with `better-sqlite3` — for apps on a single server; single-use guarantee with an atomic operation; you create the table and schedule cleanup
+- SQLite with `sqlite3` (experimental) — convenient for small apps and tests; single-use guarantee; no background TTL cleanup
 
 With every driver, OTPs expire after `OTP_EXPIRY` seconds, or 30 minutes if it is unset or invalid.
 
-Select driver via env, or pass a client (`MongoClient`, `pg`, `mysql2` or `mariadb` pool or connection, or D1 binding), which always takes priority:
+Select driver via env, or pass a client (`MongoClient`, `pg`, `mysql2` or `mariadb` pool or connection, `better-sqlite3` Database, or D1 binding), which always takes priority:
 
 ```env
 # Default is mongodb
@@ -204,7 +205,32 @@ Notes:
 - The built-in in-memory rate limiter is per isolate, so it does not protect a Worker. Provide your own
 - `OtpAuthService` does not work with D1, because it does not pass a client
 
-## SQLite
+## SQLite with better-sqlite3
+
+Pass your own `better-sqlite3` Database as the client. `OTP_DB_DRIVER` is not needed, and OTPs can live in the same file as the rest of your data. Needs SQLite 3.35 or later, which every recent `better-sqlite3` bundles.
+
+```js
+const Database = require('better-sqlite3')
+const { ensureBetterSqlite3Schema, purgeExpiredBetterSqlite3Otps } = require('onehitter/db/better-sqlite3')
+
+const db = new Database('./app.db')
+ensureBetterSqlite3Schema(db) // once, at startup
+
+await one.create(db, { contact, otp, createdAt: new Date() })
+const ok = await one.validate(db, { contact, otp })
+
+// SQLite has no TTL indexes, so remove expired OTPs on a schedule
+setInterval(() => purgeExpiredBetterSqlite3Otps(db), 60 * 60 * 1000)
+```
+
+To create the table in your own migrations instead, use the SQL from [Cloudflare D1](#cloudflare-d1); it is the same.
+
+Notes:
+- The two helpers are synchronous, like `better-sqlite3`, and throw on error
+- If you validate inside a transaction and roll it back, the OTP becomes valid again
+- `OtpAuthService` does not work with this driver, because it does not pass a client
+
+## SQLite with sqlite3
 
 - Set `OTP_DB_DRIVER=sqlite` and optionally `SQLITE_PATH` to a file path (default `:memory:`)
 - No `MongoClient` is required; call `create(...)` and `validate(...)` without a client
@@ -216,4 +242,4 @@ Caveats:
 
 ## Adding new adapters
 
-See `src/db/mongo-adapter.ts`, `src/db/postgres-adapter.ts`, `src/db/mysql-adapter.ts`, `src/db/d1-adapter.ts`, `src/db/sqlite-adapter.ts`, and the shared types in `src/db/shared.ts` for the adapter interface. Contributions for additional drivers are welcome.
+See `src/db/mongo-adapter.ts`, `src/db/postgres-adapter.ts`, `src/db/mysql-adapter.ts`, `src/db/d1-adapter.ts`, `src/db/better-sqlite3-adapter.ts`, `src/db/sqlite-adapter.ts`, and the shared types in `src/db/shared.ts` for the adapter interface. Contributions for additional drivers are welcome.

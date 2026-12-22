@@ -39,7 +39,20 @@ export interface MysqlClient {
   execute(sql: string, values?: any): Promise<any>
 }
 
-export type DbClient = MongoClient | PgClient | D1Client | MysqlClient
+/**
+ * The part of a `better-sqlite3` Database that OneHitter uses. `pragma` is what
+ * tells it apart from a D1 binding or a `sqlite3` Database.
+ */
+export interface BetterSqlite3Client {
+  prepare(sql: string): {
+    all(...params: any[]): any[]
+    run(...params: any[]): { changes: number | bigint; lastInsertRowid: number | bigint }
+  }
+  exec(sql: string): unknown
+  pragma(source: string): unknown
+}
+
+export type DbClient = MongoClient | PgClient | D1Client | MysqlClient | BetterSqlite3Client
 
 /**
  * Read a table name from the environment. Table names cannot be query
@@ -72,7 +85,7 @@ export function currentDriver(): DbAdapter['name'] {
 export const SQLITE_PATH: string = process.env.SQLITE_PATH ?? ':memory:'
 
 export interface DbAdapter {
-  readonly name: 'mongodb' | 'sqlite' | 'postgres' | 'd1' | 'mysql'
+  readonly name: 'mongodb' | 'sqlite' | 'postgres' | 'd1' | 'mysql' | 'better-sqlite3'
   create(args: { client?: DbClient; otp: OtpDoc }): Promise<InsertOneResult<unknown>>
   validateWithStatus(args: { client?: DbClient; otp: Pick<OtpDoc, 'contact' | 'otp'> }): Promise<ValidateStatus>
 }

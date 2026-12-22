@@ -69,7 +69,8 @@ src/
     ├── d1.ts              # Public D1 helpers (schema, purge)
     ├── d1-adapter.ts      # Cloudflare D1 adapter (binding must be passed)
     ├── d1-functions.ts    # D1 create/validate
-    ├── sqlite-schema.ts   # DDL shared by SQLite and D1
+    ├── better-sqlite3*.ts # better-sqlite3 helpers, adapter, functions (Database must be passed)
+    ├── sqlite-schema.ts   # DDL shared by the SQLite drivers and D1
     ├── sqlite-adapter.ts  # SQLite adapter (lazy-loaded)
     └── sqlite-functions.ts # SQLite create/validate
 ```
