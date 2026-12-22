@@ -1,6 +1,6 @@
 {
   "name": "onehitter",
-  "version": "3.2.0",
+  "version": "3.3.0",
   "description": "Self-hosted one-time passwords for Node.js, in your own database and through your own mail provider.",
   "main": "dist/cjs/onehitter.js",
   "module": "dist/esm/onehitter.js",
@@ -83,6 +83,17 @@
         "default": "./dist/cjs/db/mysql.js"
       },
       "default": "./dist/cjs/db/mysql.js"
+    },
+    "./db/better-sqlite3": {
+      "import": {
+        "types": "./dist/esm/db/better-sqlite3.d.ts",
+        "default": "./dist/esm/db/better-sqlite3.js"
+      },
+      "require": {
+        "types": "./dist/types/db/better-sqlite3.d.ts",
+        "default": "./dist/cjs/db/better-sqlite3.js"
+      },
+      "default": "./dist/cjs/db/better-sqlite3.js"
     }
   },
   "scripts": {
@@ -96,7 +107,7 @@
     "format:fix": "prettier --write .",
     "pretest": "npm run build",
     "test": "mocha tests --grep \"#send\" --invert",
-    "test:unit": "mocha --timeout 10000 --file tests/helpers/unit-bootstrap.js tests/rate-limiter-defaults.js tests/make.js tests/sender.js tests/mailer.js tests/esm.js tests/postgres-functions.js tests/mysql-functions.js tests/sqlite-functions.js tests/sqlite-adapter.js tests/ensure-ttl.js tests/expiry.js",
+    "test:unit": "mocha --timeout 10000 --file tests/helpers/unit-bootstrap.js tests/rate-limiter-defaults.js tests/make.js tests/sender.js tests/mailer.js tests/esm.js tests/postgres-functions.js tests/mysql-functions.js tests/sqlite-functions.js tests/sqlite-adapter.js tests/sqlite-open.js tests/better-sqlite3.js tests/ensure-ttl.js tests/expiry.js",
     "test:integration": "mocha --timeout 20000 tests/onehitter.js tests/concurrency.js tests/hash.js tests/inmem-limiter.js tests/rate-limiter.js tests/validate-status.js",
     "test:integration:tc": "npm run build && mocha --file tests/helpers/testcontainers-mongo.js tests/onehitter.js tests/concurrency.js tests/hash.js tests/inmem-limiter.js tests/rate-limiter.js tests/validate-status.js",
     "test:postgres:tc": "npm run build && mocha --timeout 20000 --file tests/helpers/testcontainers-postgres.js tests/postgres.js",
@@ -108,7 +119,7 @@
     "test:send": "npm run build && ONEHITTER_TEST_SEND_EMAIL=true mocha tests/onehitter.js -g \"#send\"",
     "test:concurrency": "npm run build && mocha tests/concurrency.js",
     "test:coverage": "npm run build && nyc --reporter=lcov --reporter=text --check-coverage mocha tests",
-    "test:coverage:unit": "npm run build && nyc --reporter=lcov --reporter=text --check-coverage mocha --timeout 10000 --file tests/helpers/unit-bootstrap.js tests/rate-limiter-defaults.js tests/make.js tests/sender.js tests/mailer.js tests/esm.js tests/postgres-functions.js tests/mysql-functions.js tests/sqlite-functions.js tests/sqlite-adapter.js tests/ensure-ttl.js tests/expiry.js tests/shared-hash.js tests/shared-driver.js",
+    "test:coverage:unit": "npm run build && nyc --reporter=lcov --reporter=text --check-coverage mocha --timeout 10000 --file tests/helpers/unit-bootstrap.js tests/rate-limiter-defaults.js tests/make.js tests/sender.js tests/mailer.js tests/esm.js tests/postgres-functions.js tests/mysql-functions.js tests/sqlite-functions.js tests/sqlite-adapter.js tests/sqlite-open.js tests/better-sqlite3.js tests/ensure-ttl.js tests/expiry.js tests/shared-hash.js tests/shared-driver.js",
     "test:coverage:all:tc": "npm run build && nyc --reporter=lcov --reporter=text --check-coverage mocha --timeout 20000 --file tests/helpers/testcontainers-mongo.js --grep \"#send\" --invert tests",
     "test:ci": "npm run build && mocha tests/sender.js tests/rate-limiter-defaults.js tests/make.js tests/sqlite.js",
     "test:ses": "npm run build && ONEHITTER_TEST_SEND_EMAIL=true mocha tests/sender-aws.js",
@@ -166,6 +177,7 @@
     "@types/pg": "^8.23.1",
     "@typescript-eslint/eslint-plugin": "^8.12.2",
     "@typescript-eslint/parser": "^8.12.2",
+    "better-sqlite3": "^11.10.0",
     "eslint": "^9.13.0",
     "eslint-config-prettier": "^9.1.0",
     "eslint-import-resolver-typescript": "^3.6.1",

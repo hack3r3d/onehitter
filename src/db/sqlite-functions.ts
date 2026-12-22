@@ -30,10 +30,21 @@ async function loadSqlite3(): Promise<any> {
 async function openDb(): Promise<any> {
   // Lazy-load sqlite3 only when the SQLite driver is actually used
   const sqlite3 = await loadSqlite3()
-  const db = new sqlite3.Database(SQLITE_PATH)
-  db.serialize(() => {
-    for (const sql of SQLITE_SCHEMA) db.run(sql)
+  // Without callbacks sqlite3 emits an unhandled 'error' event, which would
+  // take down the host process, so every step here must pass one.
+  const db: any = await new Promise((resolve, reject) => {
+    const handle = new sqlite3.Database(SQLITE_PATH, (err: any) => (err ? reject(err) : resolve(handle)))
   })
+  try {
+    for (const sql of SQLITE_SCHEMA) {
+      await new Promise<void>((resolve, reject) => {
+        db.run(sql, (err: any) => (err ? reject(err) : resolve()))
+      })
+    }
+  } catch (err) {
+    db.close(() => {})
+    throw err
+  }
   return db
 }
 

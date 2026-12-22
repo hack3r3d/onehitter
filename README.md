@@ -21,7 +21,8 @@ Sign-in is a bad place to depend on someone else's roadmap, pricing or uptime.
 | PostgreSQL | Pass a `pg` Pool or Client, or set `OTP_DB_DRIVER=postgres` |
 | MySQL and MariaDB | Pass a `mysql2/promise` or `mariadb` pool or connection, or set `OTP_DB_DRIVER=mysql` |
 | Cloudflare D1 | Pass the binding, e.g. `env.DB` |
-| SQLite (small apps and tests) | Set `OTP_DB_DRIVER=sqlite` |
+| SQLite with `better-sqlite3` | Pass the `Database` |
+| SQLite with `sqlite3` (small apps and tests) | Set `OTP_DB_DRIVER=sqlite` |
 
 | Mailers | How to connect |
 |---|---|
@@ -33,7 +34,7 @@ Any database works with any mailer. It runs on Node 20.19+, 22.12+ and 24, and o
 
 ## Quick start
 
-1) Install OneHitter and the driver for your database (`pg`, `mysql2` or `sqlite3`; MongoDB is included)
+1) Install OneHitter and the driver for your database (`pg`, `mysql2`, `better-sqlite3` or `sqlite3`; MongoDB is included)
 ```bash
 npm install onehitter pg
 ```
@@ -141,7 +142,7 @@ const one = new OneHitter({
 Resend, Postmark, SendGrid, SMTP and SES setup, and how to customize the message, are in [EMAIL.md](docs/EMAIL.md).
 
 ## What it guarantees
-- **Single use:** a code is checked and deleted in one step, so only one of several simultaneous attempts can succeed. SQLite relies on a slightly weaker pattern, see [Limitations](#limitations).
+- **Single use:** a code is checked and deleted in one step, so only one of several simultaneous attempts can succeed. The `sqlite3` driver relies on a slightly weaker pattern, see [Limitations](#limitations).
 - **Expiry:** codes are rejected after `OTP_EXPIRY` seconds, or 30 minutes if it is unset.
 - **No plaintext:** codes and contacts are stored as HMAC-SHA256 hashes keyed with your `OTP_PEPPER`. With `NODE_ENV=production`, OneHitter refuses to run without one.
 - **Clear outcomes:** `validateStatus()` returns `'ok'`, `'not_found'`, `'expired'` or `'blocked'`.
@@ -150,7 +151,7 @@ Rate limiting is **off by default**. Turn it on before going live: [RATE_LIMITIN
 
 ## API at a glance
 - `make(): string` — generate an OTP according to env flags (`OTP_LENGTH`, `OTP_*`); values greater than 64 are capped at 64 characters
-- `create(client, { contact, otp, createdAt }): Promise<InsertOneResult>` — MongoDB, PostgreSQL, MySQL/MariaDB or Cloudflare D1
+- `create(client, { contact, otp, createdAt }): Promise<InsertOneResult>` — MongoDB, PostgreSQL, MySQL/MariaDB, better-sqlite3 or Cloudflare D1
 - `create({ contact, otp, createdAt }): Promise<InsertOneResult>` — PostgreSQL, MySQL/MariaDB or SQLite (no client)
 - `send(to, otp): Promise<void>` — emails the code through your `mailer`, or AWS SES
 - `validate(...): Promise<boolean>` — true only when consumed successfully
@@ -175,7 +176,8 @@ if (status === 'ok') {
 - PostgreSQL: pass a `pg` Pool or Client, or set `OTP_DB_DRIVER=postgres` and `OTP_POSTGRES_CONNECTION`. Create the table first with `ensurePostgresSchema()` (see docs/DB.md).
 - MySQL/MariaDB: pass a `mysql2/promise` or `mariadb` pool or connection, or set `OTP_DB_DRIVER=mysql` and `OTP_MYSQL_CONNECTION`. Create the table first with `ensureMysqlSchema()` (see docs/DB.md).
 - Cloudflare D1: pass the binding (`env.DB`) from a Worker with `nodejs_compat` enabled. Create the table first (see docs/DB.md).
-- Optional: SQLite (`OTP_DB_DRIVER=sqlite`, optional `SQLITE_PATH`); good for tests/small apps.
+- SQLite with `better-sqlite3`: pass the `Database`. Create the table first (see docs/DB.md).
+- Optional: SQLite with `sqlite3` (`OTP_DB_DRIVER=sqlite`, optional `SQLITE_PATH`); good for tests/small apps.
 
 ### Cleaning up expired codes
 Expired codes are always rejected, but their rows stay in the database until they are removed:
@@ -184,7 +186,8 @@ Expired codes are always rejected, but their rows stay in the database until the
 - PostgreSQL: call `purgeExpiredPostgresOtps(pool)` from `onehitter/db/postgres` on a schedule.
 - MySQL/MariaDB: call `purgeExpiredMysqlOtps(pool)` from `onehitter/db/mysql` on a schedule.
 - Cloudflare D1: call `purgeExpiredD1Otps(env.DB)` from `onehitter/db/d1` in a Cron Trigger.
-- SQLite: no helper; delete old rows from the `otp` table yourself.
+- better-sqlite3: call `purgeExpiredBetterSqlite3Otps(db)` from `onehitter/db/better-sqlite3` on a schedule.
+- sqlite3: no helper; delete old rows from the `otp` table yourself.
 
 ### Database driver env
 - `OTP_DB_DRIVER` (optional): selects the storage driver.
@@ -211,7 +214,8 @@ Details and tradeoffs: docs/DB.md
   - PostgreSQL: supported for production. There is no background cleanup; schedule `purgeExpiredPostgresOtps()`.
   - MySQL/MariaDB: supported for production. There is no background cleanup; schedule `purgeExpiredMysqlOtps()`.
   - Cloudflare D1: supported in Workers. There is no background cleanup; schedule `purgeExpiredD1Otps()`.
-  - SQLite: provided for small apps/tests. Not suitable for multi-instance deployments; there’s no shared state across processes and no background TTL cleanup.
+  - better-sqlite3: supported for apps on a single server. There is no background cleanup; schedule `purgeExpiredBetterSqlite3Otps()`.
+  - sqlite3: provided for small apps/tests. Not suitable for multi-instance deployments; there’s no shared state across processes and no background TTL cleanup.
 
 - Email transport
   - Delivery, bounces and sender verification are handled by your mail provider. `send()` finishes when the provider accepts the message, not when it arrives.
@@ -230,7 +234,7 @@ Details and tradeoffs: docs/DB.md
   - Not a full auth provider: no device binding, phishing resistance, or step-up auth; just email OTP.
 
 - Concurrency and multiple OTPs
-  - Single-use is guaranteed atomically for MongoDB, PostgreSQL, MySQL/MariaDB and D1; SQLite uses a “newest id wins” and delete-on-validate pattern. In multi-instance environments, prefer one of those.
+  - Single-use is guaranteed atomically for MongoDB, PostgreSQL, MySQL/MariaDB, better-sqlite3 and D1; the `sqlite3` driver uses a “newest id wins” and delete-on-validate pattern. In multi-instance environments, prefer one of those.
   - The library allows multiple active OTPs per contact (e.g., resends). Only the matched one is consumed; older codes may remain until TTL/validation unless your app pre-cleans.
 
 - Time assumptions
@@ -289,7 +293,7 @@ I'm especially looking for ...
 
 * Security Improvements: Making sure the otp are as secure in the db and code as possible.
 
-* Databases: OneHitter supports MongoDB, PostgreSQL, MySQL/MariaDB and Cloudflare D1. An adapter for any other database is welcome.
+* Databases: OneHitter supports MongoDB, PostgreSQL, MySQL/MariaDB, SQLite and Cloudflare D1. An adapter for any other database is welcome.
 
 * Documentation: Adding more examples, tutorials, or clarifying existing docs.
 

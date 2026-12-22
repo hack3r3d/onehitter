@@ -29,6 +29,8 @@ Included unit suites:
 - `tests/mysql-functions.js` — MySQL/MariaDB path with a fake client
 - `tests/mailer.js` — custom mailers, including a real SMTP conversation with a local server
 - `tests/sqlite-functions.js` — SQLite path with stubbed sqlite3
+- `tests/sqlite-open.js` — sqlite3 open and schema errors reject instead of crashing
+- `tests/better-sqlite3.js` — better-sqlite3 against real databases
 - `tests/sqlite-adapter.js` — adapter forwarding behavior
 - `tests/ensure-ttl.js` — Mongo TTL helper logic with fakes (no DB)
 

@@ -9,15 +9,10 @@ function makeFakeSqlite() {
   const state = {
     rows: [], // { id, contact, otpHash, createdAt }
     createdIndexes: [],
-    serialized: false,
   }
 
   class Database {
-    constructor(_path) {}
-    serialize(fn) {
-      state.serialized = true
-      fn && fn()
-    }
+    constructor(_path, cb) { if (cb) setImmediate(cb, null) }
     run(sql, params, cb) {
       // params optional
       if (typeof params === 'function') { cb = params; params = undefined }
@@ -120,8 +115,8 @@ describe('sqlite-functions (unit, stubbed sqlite3)', () => {
     // Customize fake to make DELETE return changes=0
     let { sqlite3, state } = makeFakeSqlite()
     const origDb = sqlite3.Database
-    sqlite3.Database = function(path) {
-      const db = new origDb(path)
+    sqlite3.Database = function(path, openCb) {
+      const db = new origDb(path, openCb)
       const origRun = db.run.bind(db)
       db.run = function(sql, params, cb) {
         if (typeof params === 'function') { cb = params; params = undefined }
