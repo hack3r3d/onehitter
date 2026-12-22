@@ -18,6 +18,7 @@ describe('ESM build', () => {
     assert.strictEqual(typeof (await import('onehitter/db/ensure-ttl')).ensureCreatedAtTTLIndex, 'function')
     assert.strictEqual(typeof (await import('onehitter/db/postgres')).ensurePostgresSchema, 'function')
     assert.strictEqual(typeof (await import('onehitter/db/d1')).ensureD1Schema, 'function')
+    assert.strictEqual(typeof (await import('onehitter/db/mysql')).ensureMysqlSchema, 'function')
   })
 
   it('creates an SES transport', async () => {

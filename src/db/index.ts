@@ -2,6 +2,7 @@ import type { DbAdapter, DbClient } from './shared.js'
 import { currentDriver } from './shared.js'
 import { D1Adapter } from './d1-adapter.js'
 import { MongoAdapter } from './mongo-adapter.js'
+import { MysqlAdapter } from './mysql-adapter.js'
 import { PostgresAdapter } from './postgres-adapter.js'
 import { SqliteAdapter } from './sqlite-adapter.js'
 
@@ -11,21 +12,38 @@ export function isMongoClient(value: any): boolean {
   return typeof value?.db === 'function'
 }
 
-// `batch` sets D1 apart from other SQLite clients that also have `prepare`
-export function isD1Client(value: any): boolean {
-  return typeof value?.prepare === 'function' && typeof value?.batch === 'function'
+// Client methods overlap: all of these have `query`, and mariadb connections
+// also have D1's `prepare` and `batch`. Only MySQL clients have `execute`.
+export function isMysqlClient(value: any): boolean {
+  return typeof value?.query === 'function' && typeof value?.execute === 'function' && !isMongoClient(value)
 }
 
-// D1 bindings have a `query` method too, so they must be ruled out
+export function isD1Client(value: any): boolean {
+  return typeof value?.prepare === 'function' && typeof value?.batch === 'function' && !isMysqlClient(value)
+}
+
 export function isPgClient(value: any): boolean {
-  return typeof value?.query === 'function' && !isMongoClient(value) && !isD1Client(value)
+  return typeof value?.query === 'function' && !isMongoClient(value) && !isD1Client(value) && !isMysqlClient(value)
+}
+
+function driverOf(client?: DbClient): DbAdapter['name'] {
+  if (isMongoClient(client)) return 'mongodb'
+  if (isD1Client(client)) return 'd1'
+  if (isMysqlClient(client)) return 'mysql'
+  if (isPgClient(client)) return 'postgres'
+  return currentDriver()
+}
+
+export function isDbClient(value: any): boolean {
+  return isMongoClient(value) || isD1Client(value) || isMysqlClient(value) || isPgClient(value)
 }
 
 export function getAdapter(client?: DbClient): DbAdapter {
   // A client provided by the caller decides the driver regardless of env
-  const d = isMongoClient(client) ? 'mongodb' : isPgClient(client) ? 'postgres' : isD1Client(client) ? 'd1' : currentDriver()
+  const d = driverOf(client)
   if (d === 'sqlite') return (adapters.sqlite ??= new SqliteAdapter())
   if (d === 'd1') return (adapters.d1 ??= new D1Adapter())
+  if (d === 'mysql') return (adapters.mysql ??= new MysqlAdapter())
   if (d === 'postgres') return (adapters.postgres ??= new PostgresAdapter())
   return (adapters.mongodb ??= new MongoAdapter())
 }

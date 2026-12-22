@@ -26,6 +26,7 @@ Included unit suites:
 - `tests/esm.js` — the ESM build under native Node ESM
 - `tests/expiry.js` — default OTP lifetime
 - `tests/postgres-functions.js` — Postgres path with a fake client
+- `tests/mysql-functions.js` — MySQL/MariaDB path with a fake client
 - `tests/sqlite-functions.js` — SQLite path with stubbed sqlite3
 - `tests/sqlite-adapter.js` — adapter forwarding behavior
 - `tests/ensure-ttl.js` — Mongo TTL helper logic with fakes (no DB)
@@ -59,10 +60,12 @@ Then run:
 npm run test:integration
 ```
 
-PostgreSQL has its own suite, also run in a container:
+PostgreSQL, MySQL and MariaDB have their own suites, also run in containers:
 
 ```
 npm run test:postgres:tc
+npm run test:mysql:tc
+npm run test:mariadb:tc
 ```
 
 The Cloudflare D1 suite runs in the local Workers runtime through wrangler. It needs Node 22.19+ but no Cloudflare account:
@@ -71,7 +74,7 @@ The Cloudflare D1 suite runs in the local Workers runtime through wrangler. It n
 npm run test:d1
 ```
 
-Integration tests skip when `OTP_MONGO_CONNECTION` or `OTP_POSTGRES_CONNECTION` is not a local address. To run them against a remote test database anyway, set `ONEHITTER_TEST_ALLOW_REMOTE_DB=true`.
+Integration tests skip when `OTP_MONGO_CONNECTION`, `OTP_POSTGRES_CONNECTION` or `OTP_MYSQL_CONNECTION` is not a local address. To run them against a remote test database anyway, set `ONEHITTER_TEST_ALLOW_REMOTE_DB=true`.
 
 Email/SES tests: real emails are only sent when `ONEHITTER_TEST_SEND_EMAIL=true`, which these scripts set:
 

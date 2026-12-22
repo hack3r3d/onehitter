@@ -1,19 +1,12 @@
 import type { InsertOneResult } from 'mongodb'
-import { computeOtpHash, computeContactId, resolveTtlSeconds, type OtpDoc, type PgClient, type ValidateStatus } from './shared.js'
+import { computeOtpHash, computeContactId, parseTableName, resolveTtlSeconds, type OtpDoc, type PgClient, type ValidateStatus } from './shared.js'
 
 const DEFAULT_TABLE = 'onehitter_otp'
 
 let poolPromise: Promise<PgClient> | null = null
 
-// Table names cannot be query parameters, so only plain identifiers are allowed.
-// The length limit leaves room for index suffixes within Postgres' 63 bytes.
 function tableNames(): { table: string; base: string } {
-  const raw = process.env.OTP_POSTGRES_TABLE || DEFAULT_TABLE
-  const m = /^(?:([A-Za-z_][A-Za-z0-9_]{0,62})\.)?([A-Za-z_][A-Za-z0-9_]{0,43})$/.exec(raw)
-  if (!m) {
-    throw new Error('Invalid OTP_POSTGRES_TABLE: use "table" or "schema.table" with letters, digits and underscores (table name up to 44 characters)')
-  }
-  const [, schema, base] = m
+  const { schema, base } = parseTableName('OTP_POSTGRES_TABLE', DEFAULT_TABLE)
   return { table: schema ? `"${schema}"."${base}"` : `"${base}"`, base }
 }
 

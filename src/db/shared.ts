@@ -30,7 +30,29 @@ export interface D1Client {
   batch(statements: any[]): Promise<unknown>
 }
 
-export type DbClient = MongoClient | PgClient | D1Client
+/**
+ * The part of a `mysql2/promise` or `mariadb` pool or connection that OneHitter
+ * uses. `execute` is what tells it apart from a `pg` client.
+ */
+export interface MysqlClient {
+  query(sql: string, values?: any): Promise<any>
+  execute(sql: string, values?: any): Promise<any>
+}
+
+export type DbClient = MongoClient | PgClient | D1Client | MysqlClient
+
+/**
+ * Read a table name from the environment. Table names cannot be query
+ * parameters, so only plain identifiers are allowed. The length limit leaves
+ * room for index suffixes within the 63 bytes Postgres allows.
+ */
+export function parseTableName(envName: string, defaultName: string): { schema?: string; base: string } {
+  const m = /^(?:([A-Za-z_][A-Za-z0-9_]{0,62})\.)?([A-Za-z_][A-Za-z0-9_]{0,43})$/.exec(process.env[envName] || defaultName)
+  if (!m) {
+    throw new Error(`Invalid ${envName}: use "table" or "schema.table" with letters, digits and underscores (table name up to 44 characters)`)
+  }
+  return { schema: m[1], base: m[2] }
+}
 
 // Same default as the email text and the MongoDB TTL index helper
 const DEFAULT_TTL_SECONDS = 1800
@@ -44,12 +66,13 @@ export function resolveTtlSeconds(ttlSeconds?: number): number {
 
 export function currentDriver(): DbAdapter['name'] {
   const d = (process.env.OTP_DB_DRIVER) as any
+  if (d === 'mysql' || d === 'mariadb') return 'mysql'
   return d === 'sqlite' || d === 'postgres' || d === 'd1' ? d : 'mongodb'
 }
 export const SQLITE_PATH: string = process.env.SQLITE_PATH ?? ':memory:'
 
 export interface DbAdapter {
-  readonly name: 'mongodb' | 'sqlite' | 'postgres' | 'd1'
+  readonly name: 'mongodb' | 'sqlite' | 'postgres' | 'd1' | 'mysql'
   create(args: { client?: DbClient; otp: OtpDoc }): Promise<InsertOneResult<unknown>>
   validateWithStatus(args: { client?: DbClient; otp: Pick<OtpDoc, 'contact' | 'otp'> }): Promise<ValidateStatus>
 }

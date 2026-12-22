@@ -90,8 +90,9 @@ otpFlow()
 
 - **Single-use**: Each OTP can only be validated once. After validation, it's automatically deleted.
 - **TTL Index**: Set up a MongoDB TTL index on `createdAt` to automatically expire old OTPs:
-  ```bash
-  npm run db:ensure-ttl
+  ```js
+  const { ensureCreatedAtTTLIndex } = require('onehitter/db/ensure-ttl')
+  await ensureCreatedAtTTLIndex(client, 1800)
   ```
 - **Connection management**: Your application is responsible for managing the MongoClient lifecycle.
 - **AWS SES**: Ensure your AWS credentials are configured and your sender email is verified in SES.
