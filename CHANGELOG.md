@@ -1,12 +1,15 @@
 # CHANGE LOG
-## 3.0.0
+## 3.1.0
 New
 [x] Added PostgreSQL storage: pass a pg Pool or Client, or set OTP_DB_DRIVER=postgres. See docs/DB.md
 [x] Added Cloudflare D1 storage: pass the D1 binding from a Worker. See docs/DB.md
 [x] Sending email works from Cloudflare Workers
 
-Breaking changes
+Behavior change
 [x] Codes now expire after 30 minutes when OTP_EXPIRY is unset, 0 or invalid. MongoDB and SQLite codes previously never expired at validation in that case
+
+## 3.0.0
+Breaking changes
 [x] Dropped Node 18. Requires Node 20.19+, 22.12+ or 24
 [x] Upgraded nodemailer to version 10. If you pass your own transporter, check the nodemailer 8, 9 and 10 release notes
 [x] ESM and CommonJS entry points now ship separate type definitions
