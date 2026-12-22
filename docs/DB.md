@@ -39,13 +39,16 @@ OTP_MONGO_COLLECTION=otp
 
 Recommended automatic cleanup (TTL index on `createdAt`):
 
-```bash
-npm run db:ensure-ttl
+```js
+const { ensureCreatedAtTTLIndex } = require('onehitter/db/ensure-ttl')
+await ensureCreatedAtTTLIndex(client, 1800) // seconds; match OTP_EXPIRY
 ```
+
+It uses `OTP_MONGO_DATABASE` and `OTP_MONGO_COLLECTION`. When working in this repository, `npm run db:ensure-ttl` does the same.
 
 What it does:
 - creates a TTL index on `createdAt` if missing
-- updates it when the TTL seconds differ from `OTP_EXPIRY`
+- updates it when the TTL seconds differ from the value you pass
 
 Notes:
 - Expiry is also checked in code at validation time; the TTL index is for background deletion
