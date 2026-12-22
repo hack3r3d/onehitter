@@ -1,15 +1,16 @@
 # Database setup and drivers
 
-OneHitter supports four storage drivers:
+OneHitter supports five storage drivers:
 
 - MongoDB (default) — production-ready, single-use guarantee with an atomic operation; recommended TTL index for cleanup
 - PostgreSQL — single-use guarantee with an atomic operation; you create the table and schedule cleanup
+- MySQL and MariaDB — single-use guarantee with an atomic operation; you create the table and schedule cleanup
 - Cloudflare D1 — for Workers; single-use guarantee with an atomic operation; you create the table and schedule cleanup
 - SQLite (experimental) — convenient for small apps and tests; single-use guarantee; no background TTL cleanup
 
 With every driver, OTPs expire after `OTP_EXPIRY` seconds, or 30 minutes if it is unset or invalid.
 
-Select driver via env, or pass a client (`MongoClient`, `pg` Pool/Client or D1 binding), which always takes priority:
+Select driver via env, or pass a client (`MongoClient`, `pg`, `mysql2` or `mariadb` pool or connection, or D1 binding), which always takes priority:
 
 ```env
 # Default is mongodb
@@ -18,6 +19,10 @@ OTP_DB_DRIVER=mongodb
 # OTP_DB_DRIVER=postgres
 # OTP_POSTGRES_CONNECTION=postgres://user:pass@localhost:5432/myapp
 # OTP_POSTGRES_TABLE=onehitter_otp   # optional; "table" or "schema.table"
+# For MySQL or MariaDB
+# OTP_DB_DRIVER=mysql
+# OTP_MYSQL_CONNECTION=mysql://user:pass@localhost:3306/myapp
+# OTP_MYSQL_TABLE=onehitter_otp   # optional; "table" or "database.table"
 # For SQLite
 # OTP_DB_DRIVER=sqlite
 # SQLITE_PATH=./onehitter.sqlite   # optional; default is :memory:
@@ -107,6 +112,44 @@ setInterval(() => purgeExpiredPostgresOtps(pool).catch(console.error), 60 * 60 *
 Notes:
 - If you validate inside a transaction and roll it back, the OTP becomes valid again
 
+## MySQL and MariaDB
+
+Install `mysql2` (use its promise API) or `mariadb` in your app. Create the table once, at startup or in a migration:
+
+```js
+const mysql = require('mysql2/promise')
+const { ensureMysqlSchema } = require('onehitter/db/mysql')
+
+const pool = mysql.createPool(process.env.DATABASE_URL)
+await ensureMysqlSchema(pool)
+```
+
+Or put the equivalent SQL in your own migrations. `created_at` is milliseconds since the epoch, so session time zones do not matter:
+
+```sql
+CREATE TABLE onehitter_otp (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  contact_id CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  otp_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  created_at BIGINT NOT NULL,
+  INDEX contact_hash_idx (contact_id, otp_hash),
+  INDEX created_at_idx (created_at)
+) ENGINE=InnoDB;
+```
+
+Then pass the pool or a connection to `create` and `validate`, or set `OTP_DB_DRIVER=mysql` (`mariadb` also works) and `OTP_MYSQL_CONNECTION` and leave the client out. The second form always uses `mysql2`.
+
+Expired OTPs are rejected at validation but not deleted in the background. Remove them on a schedule:
+
+```js
+const { purgeExpiredMysqlOtps } = require('onehitter/db/mysql')
+setInterval(() => purgeExpiredMysqlOtps(pool).catch(console.error), 60 * 60 * 1000)
+```
+
+Notes:
+- If you validate inside a transaction and roll it back, the OTP becomes valid again
+- Deadlocks are retried on a pool. On a single connection the error reaches you, because MySQL has rolled back your whole transaction
+
 ## Cloudflare D1
 
 Pass the D1 binding as the client. `OTP_DB_DRIVER` is not needed, and nothing extra has to be installed.
@@ -173,4 +216,4 @@ Caveats:
 
 ## Adding new adapters
 
-See `src/db/mongo-adapter.ts`, `src/db/postgres-adapter.ts`, `src/db/d1-adapter.ts`, `src/db/sqlite-adapter.ts`, and the shared types in `src/db/shared.ts` for the adapter interface. Contributions for additional drivers are welcome.
+See `src/db/mongo-adapter.ts`, `src/db/postgres-adapter.ts`, `src/db/mysql-adapter.ts`, `src/db/d1-adapter.ts`, `src/db/sqlite-adapter.ts`, and the shared types in `src/db/shared.ts` for the adapter interface. Contributions for additional drivers are welcome.

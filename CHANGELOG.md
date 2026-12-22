@@ -1,4 +1,8 @@
 # CHANGE LOG
+## 3.2.0
+New
+[x] Added MySQL and MariaDB storage: pass a mysql2 or mariadb client, or set OTP_DB_DRIVER=mysql. See docs/DB.md
+
 ## 3.1.0
 New
 [x] Added PostgreSQL storage: pass a pg Pool or Client, or set OTP_DB_DRIVER=postgres. See docs/DB.md

@@ -1,6 +1,6 @@
 {
   "name": "onehitter",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "description": "One-time password user validation package.",
   "main": "dist/cjs/onehitter.js",
   "module": "dist/esm/onehitter.js",
@@ -72,6 +72,17 @@
         "default": "./dist/cjs/db/d1.js"
       },
       "default": "./dist/cjs/db/d1.js"
+    },
+    "./db/mysql": {
+      "import": {
+        "types": "./dist/esm/db/mysql.d.ts",
+        "default": "./dist/esm/db/mysql.js"
+      },
+      "require": {
+        "types": "./dist/types/db/mysql.d.ts",
+        "default": "./dist/cjs/db/mysql.js"
+      },
+      "default": "./dist/cjs/db/mysql.js"
     }
   },
   "scripts": {
@@ -85,17 +96,19 @@
     "format:fix": "prettier --write .",
     "pretest": "npm run build",
     "test": "mocha tests --grep \"#send\" --invert",
-    "test:unit": "mocha --timeout 10000 --file tests/helpers/unit-bootstrap.js tests/rate-limiter-defaults.js tests/make.js tests/sender.js tests/esm.js tests/postgres-functions.js tests/sqlite-functions.js tests/sqlite-adapter.js tests/ensure-ttl.js tests/expiry.js",
+    "test:unit": "mocha --timeout 10000 --file tests/helpers/unit-bootstrap.js tests/rate-limiter-defaults.js tests/make.js tests/sender.js tests/esm.js tests/postgres-functions.js tests/mysql-functions.js tests/sqlite-functions.js tests/sqlite-adapter.js tests/ensure-ttl.js tests/expiry.js",
     "test:integration": "mocha --timeout 20000 tests/onehitter.js tests/concurrency.js tests/hash.js tests/inmem-limiter.js tests/rate-limiter.js tests/validate-status.js",
     "test:integration:tc": "npm run build && mocha --file tests/helpers/testcontainers-mongo.js tests/onehitter.js tests/concurrency.js tests/hash.js tests/inmem-limiter.js tests/rate-limiter.js tests/validate-status.js",
     "test:postgres:tc": "npm run build && mocha --timeout 20000 --file tests/helpers/testcontainers-postgres.js tests/postgres.js",
+    "test:mysql:tc": "npm run build && mocha --timeout 20000 --file tests/helpers/testcontainers-mysql.js tests/mysql.js",
+    "test:mariadb:tc": "npm run build && MYSQL_IMAGE=mariadb:11 mocha --timeout 20000 --file tests/helpers/testcontainers-mysql.js tests/mysql.js",
     "test:d1": "npm run build && mocha tests/d1.js",
     "test:all": "npm run build && mocha tests",
     "test:file": "npm run build && mocha tests/onehitter.js",
     "test:send": "npm run build && ONEHITTER_TEST_SEND_EMAIL=true mocha tests/onehitter.js -g \"#send\"",
     "test:concurrency": "npm run build && mocha tests/concurrency.js",
     "test:coverage": "npm run build && nyc --reporter=lcov --reporter=text --check-coverage mocha tests",
-    "test:coverage:unit": "npm run build && nyc --reporter=lcov --reporter=text --check-coverage mocha --timeout 10000 --file tests/helpers/unit-bootstrap.js tests/rate-limiter-defaults.js tests/make.js tests/sender.js tests/esm.js tests/postgres-functions.js tests/sqlite-functions.js tests/sqlite-adapter.js tests/ensure-ttl.js tests/expiry.js tests/shared-hash.js tests/shared-driver.js",
+    "test:coverage:unit": "npm run build && nyc --reporter=lcov --reporter=text --check-coverage mocha --timeout 10000 --file tests/helpers/unit-bootstrap.js tests/rate-limiter-defaults.js tests/make.js tests/sender.js tests/esm.js tests/postgres-functions.js tests/mysql-functions.js tests/sqlite-functions.js tests/sqlite-adapter.js tests/ensure-ttl.js tests/expiry.js tests/shared-hash.js tests/shared-driver.js",
     "test:coverage:all:tc": "npm run build && nyc --reporter=lcov --reporter=text --check-coverage mocha --timeout 20000 --file tests/helpers/testcontainers-mongo.js --grep \"#send\" --invert tests",
     "test:ci": "npm run build && mocha tests/sender.js tests/rate-limiter-defaults.js tests/make.js tests/sqlite.js",
     "test:ses": "npm run build && ONEHITTER_TEST_SEND_EMAIL=true mocha tests/sender-aws.js",
@@ -114,6 +127,8 @@
     "one-time-password",
     "mongodb",
     "postgres",
+    "mysql",
+    "mariadb",
     "sqlite",
     "cloudflare-d1",
     "ses",
@@ -153,7 +168,9 @@
     "eslint-import-resolver-typescript": "^3.6.1",
     "eslint-plugin-import": "^2.31.0",
     "globals": "^15.12.0",
+    "mariadb": "^3.5.6",
     "mocha": "^11.7.5",
+    "mysql2": "^3.27.0",
     "nyc": "^18.0.0",
     "pg": "^8.23.1",
     "prettier": "^3.3.3",
@@ -164,10 +181,14 @@
     "wrangler": "^4.176.0"
   },
   "peerDependencies": {
+    "mysql2": "^3.0.0",
     "pg": "^8.0.0",
     "sqlite3": "^5.1.7 || ^6.0.1"
   },
   "peerDependenciesMeta": {
+    "mysql2": {
+      "optional": true
+    },
     "pg": {
       "optional": true
     },

@@ -8,6 +8,18 @@ function isLocalMongoUri(uri) {
   return m[1].split(',').every((h) => LOCAL_HOSTS.has(h.replace(/:\d+$/, '').toLowerCase()))
 }
 
+function skipUnlessLocal(ctx, envName, script) {
+  const uri = process.env[envName]
+  if (!uri) {
+    console.warn(`[SKIP] ${envName} not set. Run "${script}" to use Testcontainers.`)
+    ctx.skip()
+  }
+  if (!LOCAL_HOSTS.has(new URL(uri).hostname) && process.env.ONEHITTER_TEST_ALLOW_REMOTE_DB !== 'true') {
+    console.warn(`[SKIP] ${envName} is not local. Run "${script}", or set ONEHITTER_TEST_ALLOW_REMOTE_DB=true to use it anyway.`)
+    ctx.skip()
+  }
+}
+
 module.exports = {
   isLocalMongoUri,
   // Real emails are only sent when explicitly requested (npm run test:send / test:ses)
@@ -29,15 +41,10 @@ module.exports = {
     }
   },
   skipIfNoPostgresConnection(ctx) {
-    const uri = process.env.OTP_POSTGRES_CONNECTION
-    if (!uri) {
-      console.warn('[SKIP] Postgres tests: OTP_POSTGRES_CONNECTION not set. Run "npm run test:postgres:tc" to use Testcontainers.')
-      ctx.skip()
-    }
-    if (!LOCAL_HOSTS.has(new URL(uri).hostname) && process.env.ONEHITTER_TEST_ALLOW_REMOTE_DB !== 'true') {
-      console.warn('[SKIP] Postgres tests: OTP_POSTGRES_CONNECTION is not local. Run "npm run test:postgres:tc", or set ONEHITTER_TEST_ALLOW_REMOTE_DB=true to use it anyway.')
-      ctx.skip()
-    }
+    skipUnlessLocal(ctx, 'OTP_POSTGRES_CONNECTION', 'npm run test:postgres:tc')
+  },
+  skipIfNoMysqlConnection(ctx) {
+    skipUnlessLocal(ctx, 'OTP_MYSQL_CONNECTION', 'npm run test:mysql:tc')
   },
   skipIfNotTestDatabase(ctx) {
     const db = process.env.OTP_MONGO_DATABASE || process.env.MONGO_DATABASE
