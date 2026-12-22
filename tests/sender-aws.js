@@ -9,6 +9,7 @@ const testEnvPath = path.resolve(__dirname, '..', '.env.test')
 
 dotenv.config({ path: testEnvPath })
 
+const { skipIfEmailNotEnabled } = require('./helpers/gating')
 const send = require('../dist/cjs/sender.js').default
 
 // Real AWS SES integration test (SESv2). This will actually send an email.
@@ -38,6 +39,7 @@ describe('sender (AWS SESv2 real)', function () {
   let transporter
 
   before(async function () {
+    skipIfEmailNotEnabled(this)
     // Ensure sender picks up env
     process.env.OTP_MESSAGE_SUBJECT = process.env.OTP_MESSAGE_SUBJECT || 'One-time password'
     process.env.OTP_URL = process.env.OTP_URL || 'https://example.com'

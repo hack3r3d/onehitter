@@ -109,11 +109,6 @@ export class OtpAuthService extends EventEmitter {
    * @returns A promise resolving to true if authentication succeeded, false otherwise.
    */
   public async authenticateUser(otp: string, userId: string, extra?: AuthSuccessExtra): Promise<boolean> {
-    // In a real application you would remove or route this through a logger.
-    // It is left here as an example of contextual logging around auth attempts.
-    // eslint-disable-next-line no-console
-    console.log(`Attempting authentication for user: ${userId}`)
-
     // Delegate to OneHitter for secure OTP validation with status information.
     // We assume that `userId` maps to the OTP contact identifier (e.g., email
     // or phone). If your application treats these differently, you can inject a

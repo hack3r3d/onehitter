@@ -26,9 +26,13 @@ before(async function () {
   const port = container.getMappedPort(27017)
   const uri = `mongodb://${host}:${port}`
 
-  if (!process.env.OTP_MONGO_CONNECTION) process.env.OTP_MONGO_CONNECTION = uri
-  if (!process.env.OTP_MONGO_DATABASE) process.env.OTP_MONGO_DATABASE = 'onehitter-test'
-  if (!process.env.OTP_MONGO_COLLECTION) process.env.OTP_MONGO_COLLECTION = 'otp'
+  // Always override: test files load .env.test before this hook runs, and it may
+  // point at a real cluster.
+  process.env.OTP_MONGO_CONNECTION = uri
+  process.env.OTP_MONGO_DATABASE = 'onehitter-test'
+  process.env.OTP_MONGO_COLLECTION = 'otp'
+  // The container can be on a remote Docker host, and it is always disposable
+  process.env.ONEHITTER_TEST_ALLOW_REMOTE_DB = 'true'
 
   // Wait for Mongo to be ready by pinging it
   const client = new MongoClient(process.env.OTP_MONGO_CONNECTION, {

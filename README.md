@@ -20,7 +20,7 @@ It generates an OTP, stores a hashed record, emails it to the user, then validat
 - Rate limiting hooks and optional built-in in-memory limiter (env-flag enable)
 - Explicit client lifecycle: you manage the MongoClient; no hidden globals
 - ESM and CJS builds, bundled TypeScript types
-- Node 18/20 supported (see engines in package.json)
+- Node 20.19+, 22.12+ and 24 supported (see engines in package.json)
 
 ## How it works (high level)
 - OneHitter class exposes four main operations:

@@ -1,6 +1,5 @@
 const assert = require('assert')
 const path = require('path')
-const dotenv = require('dotenv')
 
 // We'll stub nodemailer.createTransport to a fake transporter
 const nodemailer = require('nodemailer')
@@ -23,11 +22,6 @@ const configPath = path.resolve(__dirname, '..', 'dist', 'cjs', 'config.js')
 describe('sender', () => {
   let originalCreate
   let sent
-
-  before(() => {
-    // Avoid dotenv-safe errors from unrelated vars
-    dotenv.config({ override: true })
-  })
 
   beforeEach(() => {
     setEmailEnv({})

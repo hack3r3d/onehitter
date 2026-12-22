@@ -63,8 +63,9 @@ export async function main() {
   }
 }
 
-// Only run when executed directly (not when imported)
-if (require.main === module) {
+// Only run when executed directly (not when imported). The CLI is the CommonJS
+// build; `require` does not exist in the ESM build.
+if (typeof require === 'function' && require.main === module) {
   // eslint-disable-next-line @typescript-eslint/no-floating-promises
   main()
 }
